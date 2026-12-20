@@ -81,7 +81,7 @@
 ## 方案三：零域名备用方案
 
 - **Netlify**：直接关联本 GitHub 仓库，构建命令 `bun run build`，输出目录 `dist`。默认分配的 `*.netlify.app` 在国内多数地区可直接打开，适合完全不想注册域名的场景，个别地区偶尔会有延迟波动。
-- **GitHub Pages**：本仓库已包含 `.github/workflows/deploy-github-pages.yml`，在 GitHub 仓库 **Settings -> Pages** 将 Source 切换为 **GitHub Actions** 后手动触发即可上线。注意默认 `*.github.io` 域名会包含 GitHub 用户名，若不想暴露账号信息建议绑定自定义域名（或在变量 `GH_SITE_URL` 中配置自定义域名）。
+- **GitHub Pages**：本仓库已包含 `.github/workflows/deploy-github-pages.yml`（兼容仓库 `local_only` Actions 安全策略），手动触发后会将编译产物推送到 `gh-pages` 分支，在 GitHub 仓库 **Settings -> Pages** 将分支切换为 `gh-pages` 即可上线。注意默认 `*.github.io` 域名会包含 GitHub 用户名，若不想暴露账号信息建议绑定自定义域名（或在变量 `GH_SITE_URL` 中配置自定义域名）。
 - **自托管开源 Docker 容器**：任意支持 Docker 的香港或国内服务器均可直接构建运行：
 
 ```bash
