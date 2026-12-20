@@ -2,6 +2,7 @@ import React, { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Calculator } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { acquireBodyScrollLock } from '../services/scrollLock'
 
 interface MathModelModalProps {
   onClose: () => void
@@ -11,11 +12,15 @@ export const MathModelModal: React.FC<MathModelModalProps> = ({ onClose }) => {
   const { t } = useTranslation()
 
   useEffect(() => {
+    const releaseScrollLock = acquireBodyScrollLock()
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      releaseScrollLock()
+    }
   }, [onClose])
 
   const metrics = [
@@ -77,14 +82,14 @@ export const MathModelModal: React.FC<MathModelModalProps> = ({ onClose }) => {
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="p-2 hover:bg-slate-100 rounded-lg transition-colors duration-150 text-slate-500 hover:text-slate-900"
+            className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center hover:bg-slate-100 rounded-lg transition-colors duration-150 text-slate-500 hover:text-slate-900"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 sm:p-6 overflow-y-auto custom-scrollbar grid grid-cols-1 md:grid-cols-2 gap-4 bg-canvas">
+        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain custom-scrollbar grid grid-cols-1 md:grid-cols-2 gap-4 bg-canvas">
           {metrics.map((item) => (
             <div
               key={item.title}
@@ -102,7 +107,7 @@ export const MathModelModal: React.FC<MathModelModalProps> = ({ onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200/80 bg-white flex justify-end safe-bottom">
+        <div className="px-5 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-slate-200/80 bg-white flex justify-end flex-shrink-0">
           <button
             type="button"
             onClick={onClose}
