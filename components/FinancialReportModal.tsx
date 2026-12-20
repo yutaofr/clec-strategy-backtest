@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { SimulationResult } from '../types'
 import { MARKET_DATA } from '../constants'
 import { useTranslation } from '../services/i18n'
+import { acquireBodyScrollLock } from '../services/scrollLock'
 import { X, FileText, PieChart } from 'lucide-react'
 
 interface FinancialReportModalProps {
@@ -14,11 +15,15 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
   const [activeTab, setActiveTab] = useState<'JOURNAL' | 'BALANCE'>('BALANCE')
 
   useEffect(() => {
+    const releaseScrollLock = acquireBodyScrollLock()
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      releaseScrollLock()
+    }
   }, [onClose])
 
   const fmt = (num: number) =>
@@ -68,7 +73,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="p-2 hover:bg-slate-100 rounded-lg transition-colors duration-150 text-slate-500 hover:text-slate-900"
+            className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center hover:bg-slate-100 rounded-lg transition-colors duration-150 text-slate-500 hover:text-slate-900"
           >
             <X className="w-5 h-5" />
           </button>
@@ -138,7 +143,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-auto custom-scrollbar bg-canvas p-4 sm:p-6 safe-bottom">
+        <div className="flex-1 overflow-auto overscroll-contain custom-scrollbar bg-canvas px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
           {activeTab === 'BALANCE' && (
             <div className="space-y-4">
               {balanceSheetHistory.map((state) => {

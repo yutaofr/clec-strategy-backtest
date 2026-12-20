@@ -33,6 +33,7 @@ import {
   MousePointer2,
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { trackEvent } from '../services/analytics'
 import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
@@ -96,7 +97,7 @@ const getCleanAxisConfig = (minVal: number, maxVal: number, targetTicks = 6) => 
 const SectionHeading: React.FC<{ title: string; note?: string }> = ({ title, note }) => (
   <div className="mb-3.5">
     <div className="flex items-center gap-3">
-      <h3 className="text-sm font-semibold text-slate-800 whitespace-nowrap">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-800 sm:whitespace-nowrap">{title}</h3>
       <div className="h-px flex-1 bg-slate-200/80" />
     </div>
     {note && <p className="text-xs text-slate-500 mt-1">{note}</p>}
@@ -317,11 +318,22 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     [results],
   )
 
+  const handleOpenMathModal = () => {
+    trackEvent('math_modal_opened')
+    setShowMath(true)
+  }
+
   const handleDownloadReport = async () => {
     setIsGeneratingReport(true)
+    trackEvent('pdf_export_started', {
+      profileCount: results.length,
+      hasLeveragedProfile: leveragedProfiles.length > 0,
+    })
     try {
       await generateProfessionalReport(results)
+      trackEvent('pdf_export_completed', { profileCount: results.length })
     } catch (err) {
+      trackEvent('pdf_export_failed', { profileCount: results.length })
       console.error(err)
     } finally {
       setIsGeneratingReport(false)
@@ -377,7 +389,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
           <button
             type="button"
-            onClick={() => setShowMath(true)}
+            onClick={handleOpenMathModal}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs sm:text-sm font-medium shadow-subtle transition-colors duration-150"
           >
             <HelpCircle className="w-4 h-4 text-slate-500" />
@@ -508,7 +520,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       </div>
 
       {/* #4 Priority: Risk-First Comparison Table */}
-      <PerformanceTable results={results} onOpenMathModal={() => setShowMath(true)} />
+      <PerformanceTable results={results} onOpenMathModal={handleOpenMathModal} />
 
       {/* #5 Priority: Leverage, Risk Exposure & Liquidity Cushion Diagnostics */}
       <div className="space-y-6">
