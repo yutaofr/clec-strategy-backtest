@@ -38,7 +38,7 @@
 2. 选择 `clec-strategy-backtest` 仓库，Cloudflare 会自动识别 `wrangler.jsonc`：
    - **Build command**: `bun run build`（若未预装 Bun 可使用 `npm run build`）
    - **Deploy command**: `npx wrangler deploy`
-   - **Build variables**：添加 `VITE_SITE_URL=https://你的自定义域名`
+   - **Build variables**：添加 `VITE_SITE_URL=https://你的自定义域名`；如需开启 Cloudflare Web Analytics，再添加 `VITE_ANALYTICS_PROVIDER=cloudflare` 和 `VITE_CF_WEB_ANALYTICS_TOKEN=<你的站点Token>`
 3. 部署完成后，在 Worker 详情页进入 **Settings -> Domains & Routes -> Add -> Custom Domain**，填入托管在 Cloudflare 的域名，即可自动配置路由、免费 HTTPS 证书与全球边缘加速。
 
 #### 方式 B：使用仓库自带的 GitHub Actions 自动部署
@@ -50,6 +50,21 @@
   - `CLOUDFLARE_ACCOUNT_ID`（在 Cloudflare Dashboard 右侧栏或 URL 中查看）
 - **Variables**（可选）：
   - `CF_SITE_URL`（如 `https://clec-backtest.dpdns.org`）
+  - `CF_WEB_ANALYTICS_TOKEN`（可选，填入后自动启用 Cloudflare Web Analytics 访客统计）
+  - `CF_WEB_ANALYTICS_SCRIPT_URL`（可选，自定义反代统计脚本地址，默认使用官方 `beacon.min.js`）
+
+---
+
+## 访客统计（对标 Vercel Analytics）
+
+部署到 Cloudflare 后可以同时利用两层免费、免 Cookie 的访客统计：
+
+1. **Cloudflare 边缘流量统计（强烈推荐，国内 100% 有效）**：
+   - 将免费自定义域名接入 Cloudflare DNS 并开启代理后，在 Cloudflare 控制台 **Analytics & Logs -> Traffic** 即可直接查看独立访客（Unique Visitors）、请求量、国家/地区分布和流量统计。
+   - 该统计由边缘节点直接完成，不依赖浏览器加载外部 JS，在国内网络和广告拦截插件环境下同样稳定准确。
+2. **Cloudflare Web Analytics（PV/UV、访问来源、设备与页面性能）**：
+   - **托管自定义域名（最省事）**：在 Cloudflare 控制台 **Web Analytics -> Add a site** 选择你的代理域名并开启自动注入，统计数据会自动上报到自有域名的 `/cdn-cgi/rum`。
+   - **Workers 默认域名或手动模式**：通过环境变量配置 `VITE_ANALYTICS_PROVIDER=cloudflare` 与 `VITE_CF_WEB_ANALYTICS_TOKEN`。代码在应用挂载后以 `async + defer` 异步方式注入并自动防重复，即使访客网络屏蔽了 `static.cloudflareinsights.com`，也不会阻塞首屏渲染或报错。
 
 ---
 

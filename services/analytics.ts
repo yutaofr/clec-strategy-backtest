@@ -1,7 +1,9 @@
 import { track as vercelTrack } from '@vercel/analytics'
 import type { StrategyType } from '../types'
 
-export type AnalyticsProvider = 'none' | 'vercel' | 'umami' | 'posthog'
+export type AnalyticsProvider = 'none' | 'vercel' | 'cloudflare' | 'umami' | 'posthog'
+
+export const DEFAULT_CLOUDFLARE_BEACON_URL = 'https://static.cloudflareinsights.com/beacon.min.js'
 
 export type AnalyticsPrimitive = string | number | boolean
 
@@ -61,6 +63,8 @@ export interface AnalyticsConfig {
   provider?: string
   umamiScriptUrl?: string
   umamiWebsiteId?: string
+  cloudflareToken?: string
+  cloudflareScriptUrl?: string
 }
 
 interface AnalyticsWindow extends Window {
@@ -72,7 +76,13 @@ interface AnalyticsWindow extends Window {
   }
 }
 
-const VALID_PROVIDERS: readonly AnalyticsProvider[] = ['none', 'vercel', 'umami', 'posthog']
+const VALID_PROVIDERS: readonly AnalyticsProvider[] = [
+  'none',
+  'vercel',
+  'cloudflare',
+  'umami',
+  'posthog',
+]
 
 export const resolveAnalyticsProvider = (raw?: string | null): AnalyticsProvider => {
   if (!raw) return 'none'
@@ -128,6 +138,11 @@ export const createVercelAdapter = (
   },
 })
 
+export const createCloudflareAdapter = (): AnalyticsAdapter => ({
+  provider: 'cloudflare',
+  track: () => undefined,
+})
+
 export const createUmamiAdapter = (targetWindow?: AnalyticsWindow): AnalyticsAdapter => ({
   provider: 'umami',
   track: (event, props) => {
@@ -153,6 +168,34 @@ const readEnvValue = (key: string): string | undefined => {
   }
 }
 
+export const resolveCloudflareBeaconUrl = (raw?: string | null): string => {
+  const trimmed = raw?.trim()
+  if (!trimmed) return DEFAULT_CLOUDFLARE_BEACON_URL
+  if (trimmed.startsWith('/')) return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed
+    }
+  } catch {
+    // Fall back to default Cloudflare beacon URL
+  }
+  return DEFAULT_CLOUDFLARE_BEACON_URL
+}
+
+const injectCloudflareBeaconScript = (token: string, scriptUrl?: string): void => {
+  if (typeof document === 'undefined') return
+  const existing = document.querySelector('script[data-cf-beacon]')
+  if (existing) return
+
+  const script = document.createElement('script')
+  script.defer = true
+  script.async = true
+  script.src = resolveCloudflareBeaconUrl(scriptUrl)
+  script.setAttribute('data-cf-beacon', JSON.stringify({ token }))
+  ;(document.body ?? document.head).appendChild(script)
+}
+
 const injectUmamiScript = (scriptUrl: string, websiteId: string): void => {
   if (typeof document === 'undefined') return
   const existing = document.querySelector(`script[data-website-id="${websiteId}"]`)
@@ -169,6 +212,8 @@ const buildAdapterFromProvider = (provider: AnalyticsProvider): AnalyticsAdapter
   switch (provider) {
     case 'vercel':
       return createVercelAdapter()
+    case 'cloudflare':
+      return createCloudflareAdapter()
     case 'umami':
       return createUmamiAdapter()
     case 'posthog':
@@ -186,10 +231,22 @@ export const initAnalytics = (config?: AnalyticsConfig): AnalyticsAdapter => {
   )
   const umamiScriptUrl = (config?.umamiScriptUrl ?? readEnvValue('VITE_UMAMI_SCRIPT_URL'))?.trim()
   const umamiWebsiteId = (config?.umamiWebsiteId ?? readEnvValue('VITE_UMAMI_WEBSITE_ID'))?.trim()
+  const cloudflareToken = (
+    config?.cloudflareToken ?? readEnvValue('VITE_CF_WEB_ANALYTICS_TOKEN')
+  )?.trim()
+  const cloudflareScriptUrl = (
+    config?.cloudflareScriptUrl ?? readEnvValue('VITE_CF_WEB_ANALYTICS_SCRIPT_URL')
+  )?.trim()
 
   if (provider === 'umami' && umamiScriptUrl && umamiWebsiteId) {
     try {
       injectUmamiScript(umamiScriptUrl, umamiWebsiteId)
+    } catch {
+      // Never block rendering or throw when analytics initialization fails
+    }
+  } else if (provider === 'cloudflare' && cloudflareToken) {
+    try {
+      injectCloudflareBeaconScript(cloudflareToken, cloudflareScriptUrl)
     } catch {
       // Never block rendering or throw when analytics initialization fails
     }

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
+  DEFAULT_CLOUDFLARE_BEACON_URL,
   resolveAnalyticsProvider,
+  resolveCloudflareBeaconUrl,
   shouldRenderVercelAnalytics,
   sanitizeAnalyticsProps,
   createVercelAdapter,
@@ -23,6 +25,7 @@ describe('analytics abstraction', () => {
     expect(resolveAnalyticsProvider('unknown')).toBe('none')
     expect(resolveAnalyticsProvider('none')).toBe('none')
     expect(resolveAnalyticsProvider('vercel')).toBe('vercel')
+    expect(resolveAnalyticsProvider('  CloudFlare ')).toBe('cloudflare')
     expect(resolveAnalyticsProvider('  UMAMI ')).toBe('umami')
     expect(resolveAnalyticsProvider('PostHog')).toBe('posthog')
   })
@@ -100,9 +103,77 @@ describe('analytics abstraction', () => {
     expect(shouldRenderVercelAnalytics('', false)).toBe(false)
     expect(shouldRenderVercelAnalytics(undefined, true)).toBe(true)
     expect(shouldRenderVercelAnalytics('none', true)).toBe(false)
+    expect(shouldRenderVercelAnalytics('cloudflare', true)).toBe(false)
     expect(shouldRenderVercelAnalytics('umami', true)).toBe(false)
     expect(shouldRenderVercelAnalytics('vercel', false)).toBe(true)
     expect(shouldRenderVercelAnalytics('  VERCEL ', false)).toBe(true)
+  })
+
+  it('validates Cloudflare beacon URLs and safely falls back on unsafe schemes', () => {
+    expect(resolveCloudflareBeaconUrl()).toBe(DEFAULT_CLOUDFLARE_BEACON_URL)
+    expect(resolveCloudflareBeaconUrl('')).toBe(DEFAULT_CLOUDFLARE_BEACON_URL)
+    expect(resolveCloudflareBeaconUrl('/cdn-cgi/beacon.min.js')).toBe('/cdn-cgi/beacon.min.js')
+    expect(resolveCloudflareBeaconUrl('https://analytics.clec-backtest.org/beacon.min.js')).toBe(
+      'https://analytics.clec-backtest.org/beacon.min.js',
+    )
+    expect(resolveCloudflareBeaconUrl('javascript:alert(1)')).toBe(DEFAULT_CLOUDFLARE_BEACON_URL)
+  })
+
+  it('injects Cloudflare Web Analytics beacon once with defer/async and never throws', () => {
+    const appended: Array<{
+      defer: boolean
+      async: boolean
+      src: string
+      attrs: Record<string, string>
+    }> = []
+    const originalDocument = (globalThis as { document?: unknown }).document
+    const mockDocument = {
+      querySelector: vi.fn(() => (appended.length > 0 ? appended[0] : null)),
+      createElement: vi.fn(() => {
+        const node = {
+          defer: false,
+          async: false,
+          src: '',
+          attrs: {} as Record<string, string>,
+          setAttribute(key: string, value: string) {
+            node.attrs[key] = value
+          },
+        }
+        return node
+      }),
+      body: {
+        appendChild: vi.fn((node) => {
+          appended.push(node)
+        }),
+      },
+    }
+
+    ;(globalThis as { document?: unknown }).document = mockDocument
+    try {
+      const adapter = initAnalytics({
+        provider: 'cloudflare',
+        cloudflareToken: 'cf-token-abc123',
+      })
+      expect(adapter.provider).toBe('cloudflare')
+      expect(getActiveAnalyticsProvider()).toBe('cloudflare')
+      expect(appended).toHaveLength(1)
+      expect(appended[0].defer).toBe(true)
+      expect(appended[0].async).toBe(true)
+      expect(appended[0].src).toBe(DEFAULT_CLOUDFLARE_BEACON_URL)
+      expect(appended[0].attrs['data-cf-beacon']).toBe('{"token":"cf-token-abc123"}')
+
+      // Calling initAnalytics again must deduplicate and never inject twice
+      initAnalytics({
+        provider: 'cloudflare',
+        cloudflareToken: 'cf-token-abc123',
+      })
+      expect(appended).toHaveLength(1)
+
+      // Track calls remain safe no-ops under Cloudflare Web Analytics
+      expect(() => trackEvent('math_modal_opened')).not.toThrow()
+    } finally {
+      ;(globalThis as { document?: unknown }).document = originalDocument
+    }
   })
 
   it('swallows adapter errors so analytics never breaks user flows', () => {

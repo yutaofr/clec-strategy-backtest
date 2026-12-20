@@ -35,6 +35,9 @@ jobs:
         env:
           VITE_BASE_PATH: /
           VITE_SITE_URL: ${{ vars.CF_SITE_URL }}
+          VITE_ANALYTICS_PROVIDER: ${{ vars.CF_WEB_ANALYTICS_TOKEN != '' && 'cloudflare' || 'none' }}
+          VITE_CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+          VITE_CF_WEB_ANALYTICS_SCRIPT_URL: ${{ vars.CF_WEB_ANALYTICS_SCRIPT_URL }}
         run: bun run build
 
       - name: Check Cloudflare deployment secrets
