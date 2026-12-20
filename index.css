@@ -30,32 +30,64 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
   }
+
+  html[lang='zh-TW'] body {
+    font-family:
+      'Plus Jakarta Sans',
+      -apple-system,
+      BlinkMacSystemFont,
+      'PingFang TC',
+      'Hiragino Sans',
+      'Microsoft JhengHei',
+      'Noto Sans TC',
+      sans-serif;
+  }
+
+  /* Normalize WebKit month picker rendering on iOS Safari & LINE WebView */
+  input[type='month'] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input[type='month']::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25em;
+  }
 }
 
 /* Safe area helpers for mobile / Capacitor */
 .safe-top {
-  padding-top: env(safe-area-inset-top);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Tactile quantitative range slider */
+/* Tactile quantitative range slider with mobile-friendly touch target */
 input[type='range'].quant-slider {
   -webkit-appearance: none;
   appearance: none;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+input[type='range'].quant-slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
   background: #e2e8f0;
-  outline: none;
 }
 
 input[type='range'].quant-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
   border-radius: 9999px;
   background: #ffffff;
   border: 2px solid var(--slider-accent, #1d4ed8);
@@ -71,9 +103,15 @@ input[type='range'].quant-slider::-webkit-slider-thumb:hover {
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.24);
 }
 
+input[type='range'].quant-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+}
+
 input[type='range'].quant-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #ffffff;
   border: 2px solid var(--slider-accent, #1d4ed8);
@@ -82,6 +120,23 @@ input[type='range'].quant-slider::-moz-range-thumb {
   transition:
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 1024px) {
+  input[type='range'].quant-slider {
+    height: 22px;
+  }
+
+  input[type='range'].quant-slider::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+  }
+
+  input[type='range'].quant-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 /* Subtle architectural scrollbar */

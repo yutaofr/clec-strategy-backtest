@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { AssetConfig, Profile, StrategyType } from '../types'
 import { Plus, Trash2, Download, Upload, Calendar, Play } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { trackEvent } from '../services/analytics'
 import { ProfileCard } from './ProfileCard'
 import { ProfileEditor } from './ProfileEditor'
 
@@ -113,6 +114,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
     }
 
     onProfilesChange([...profiles, newProfile])
+    trackEvent('profile_added', { profileCount: profiles.length + 1 })
     setEditingProfileId(newId)
   }
 
@@ -137,6 +139,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
     }
 
     onProfilesChange([...profiles, newProfile])
+    trackEvent('profile_copied', { profileCount: profiles.length + 1 })
     setEditingProfileId(newId)
   }
 
@@ -342,10 +345,10 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Scrollable Configuration Area */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-4 py-4 space-y-4">
         {/* Backtest Time Window */}
         <section className="p-3.5 bg-white rounded-xl border border-slate-200/85 shadow-subtle space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
               <Calendar className="w-4 h-4 text-blue-700" />
               <span>{t('backtestWindow')}</span>
@@ -355,8 +358,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+            <div className="min-w-0">
               <label className="block text-xs text-slate-500 font-medium mb-1">
                 {t('startMonth')}
               </label>
@@ -366,10 +369,10 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                 max={backtestEndMonth}
                 value={backtestStartMonth}
                 onChange={(e) => onBacktestWindowChange(e.target.value, backtestEndMonth)}
-                className="w-full h-9 px-2 bg-slate-50/70 border border-slate-200/90 rounded-lg outline-none text-xs font-mono text-slate-900 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-[border-color,background-color] duration-150"
+                className="w-full min-w-0 max-w-full h-10 lg:h-9 px-2.5 bg-slate-50/70 border border-slate-200/90 rounded-lg outline-none text-base lg:text-xs font-mono text-slate-900 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-[border-color,background-color] duration-150"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs text-slate-500 font-medium mb-1">
                 {t('endMonth')}
               </label>
@@ -379,7 +382,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
                 max={maxBacktestMonth}
                 value={backtestEndMonth}
                 onChange={(e) => onBacktestWindowChange(backtestStartMonth, e.target.value)}
-                className="w-full h-9 px-2 bg-slate-50/70 border border-slate-200/90 rounded-lg outline-none text-xs font-mono text-slate-900 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-[border-color,background-color] duration-150"
+                className="w-full min-w-0 max-w-full h-10 lg:h-9 px-2.5 bg-slate-50/70 border border-slate-200/90 rounded-lg outline-none text-base lg:text-xs font-mono text-slate-900 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-[border-color,background-color] duration-150"
               />
             </div>
           </div>
@@ -464,8 +467,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
       </div>
 
       {/* Sticky Bottom Execution Dock */}
-      <div className="flex-shrink-0 border-t border-slate-200/85 bg-white/95 backdrop-blur-sm px-4 py-3.5 space-y-3 safe-bottom">
-        <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+      <div className="flex-shrink-0 border-t border-slate-200/85 bg-white/95 backdrop-blur-sm px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] space-y-3">
+        <label className="flex items-center justify-between gap-3 cursor-pointer select-none min-h-[36px]">
           <span className="text-xs font-medium text-slate-700">{t('showBenchmark')}</span>
           <span className="relative inline-flex items-center flex-shrink-0">
             <input

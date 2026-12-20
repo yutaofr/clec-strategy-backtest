@@ -13,6 +13,7 @@ import {
   AlertOctagon,
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { trackEvent } from '../services/analytics'
 
 interface ProfileEditorProps {
   profile: Profile
@@ -25,7 +26,7 @@ interface ProfileEditorProps {
 }
 
 const INPUT_CLASS =
-  'w-full h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none transition-[border-color,box-shadow] duration-150 tabular-nums'
+  'w-full h-10 lg:h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-base lg:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none transition-[border-color,box-shadow] duration-150 tabular-nums'
 
 const LABEL_CLASS = 'block text-xs font-medium text-slate-600 mb-1.5'
 
@@ -82,7 +83,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
       </div>
 
       {/* Scrollable Form Body */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 space-y-5">
+      <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-4 py-4 space-y-5">
         {/* Identity & Strategy */}
         <section className="bg-white rounded-xl border border-slate-200/85 p-3.5 shadow-subtle space-y-3.5">
           <div>
@@ -127,9 +128,16 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
             <select
               id="strategy-select"
               value={profile.strategyType}
-              onChange={(e) =>
-                onUpdateProfile(profile.id, { strategyType: e.target.value as StrategyType })
-              }
+              onChange={(e) => {
+                const nextStrategy = e.target.value as StrategyType
+                if (nextStrategy !== profile.strategyType) {
+                  trackEvent('strategy_changed', {
+                    fromStrategy: profile.strategyType,
+                    toStrategy: nextStrategy,
+                  })
+                }
+                onUpdateProfile(profile.id, { strategyType: nextStrategy })
+              }}
               className={INPUT_CLASS}
             >
               {strategyOptions.map((opt) => (
@@ -150,6 +158,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                     <input
                       type="number"
+                      inputMode="decimal"
                       value={profile.config.annualExpenseAmount ?? ''}
                       onChange={(e) => {
                         const val = e.target.value === '' ? undefined : Number(e.target.value)
@@ -164,6 +173,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <label className={LABEL_CLASS}>{t('config_coverageYears')}</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     value={profile.config.cashCoverageYears ?? ''}
                     onChange={(e) => {
                       const val = e.target.value === '' ? undefined : Number(e.target.value)
@@ -192,6 +202,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
               <input
                 id="initial-capital-input"
                 type="number"
+                inputMode="numeric"
                 value={profile.config.initialCapital}
                 onChange={(e) =>
                   onUpdateProfile(profile.id, { initialCapital: Number(e.target.value) })
@@ -207,6 +218,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 value={profile.config.cashYieldAnnual}
                 onChange={(e) =>
@@ -228,6 +240,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 <label className={LABEL_CLASS}>{t('amount')}</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   value={profile.config.contributionAmount}
                   onChange={(e) =>
                     onUpdateProfile(profile.id, { contributionAmount: Number(e.target.value) })
@@ -461,14 +474,18 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
               <Landmark className="w-4 h-4 text-amber-700" />
               <span>{t('stockPledge')}</span>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
+            <label className="relative inline-flex items-center cursor-pointer py-2 -my-2">
               <input
                 type="checkbox"
                 checked={profile.config.leverage?.enabled || false}
-                onChange={(e) => onUpdateLeverage(profile.id, { enabled: e.target.checked })}
+                onChange={(e) => {
+                  const enabled = e.target.checked
+                  trackEvent('leverage_toggled', { enabled })
+                  onUpdateLeverage(profile.id, { enabled })
+                }}
                 className="sr-only peer"
               />
-              <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-amber-600" />
+              <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-amber-600" />
             </label>
           </div>
 
@@ -478,6 +495,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 <label className={LABEL_CLASS}>{t('loanRate')}</label>
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.1"
                   value={profile.config.leverage.interestRate}
                   onChange={(e) =>
@@ -507,6 +525,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 <div className="flex gap-3 items-center">
                   <input
                     type="number"
+                    inputMode="numeric"
                     step="1"
                     min="1"
                     max="100"
@@ -514,7 +533,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     onChange={(e) =>
                       onUpdateLeverage(profile.id, { maxLtv: Number(e.target.value) })
                     }
-                    className="w-20 h-10 px-2 border border-slate-200 rounded-lg outline-none font-mono text-center font-semibold text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 tabular-nums"
+                    className="w-20 h-10 px-2 border border-slate-200 rounded-lg outline-none text-base font-mono text-center font-semibold text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 tabular-nums"
                   />
                   <div className="flex-1 flex flex-col justify-center pl-3 border-l border-slate-100">
                     <span className="text-xs text-slate-500">{t('maintMargin')}</span>
@@ -559,6 +578,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <label className={LABEL_CLASS}>{t('pledgeRatioQQQ')}</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.05"
                     min="0"
                     max="1"
@@ -573,6 +593,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <label className={LABEL_CLASS}>{t('pledgeRatioCash')}</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min="0"
                     max="1"
@@ -587,6 +608,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <label className={LABEL_CLASS}>{t('pledgeRatioQLD')}</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.05"
                     min="0"
                     max="1"
@@ -627,19 +649,20 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                           .value as Profile['config']['leverage']['withdrawType'],
                       })
                     }
-                    className="flex-1 min-w-0 h-9 bg-white border border-slate-200/90 rounded-lg px-2 text-xs text-slate-800 outline-none focus:border-blue-600"
+                    className="flex-1 min-w-0 h-10 lg:h-9 bg-white border border-slate-200/90 rounded-lg px-2 text-base lg:text-xs text-slate-800 outline-none focus:border-blue-600"
                   >
                     <option value="PERCENT">{t('percentOfQqq')}</option>
                     <option value="FIXED">{t('fixedAmount')}</option>
                   </select>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.1"
                     value={profile.config.leverage.withdrawValue}
                     onChange={(e) =>
                       onUpdateLeverage(profile.id, { withdrawValue: Number(e.target.value) })
                     }
-                    className="w-24 flex-shrink-0 h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none transition-[border-color,box-shadow] duration-150 font-mono tabular-nums"
+                    className="w-24 flex-shrink-0 h-10 lg:h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-base lg:text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none transition-[border-color,box-shadow] duration-150 font-mono tabular-nums"
                   />
                 </div>
 
@@ -648,6 +671,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     <label className={LABEL_CLASS}>{t('inflationRate')}</label>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="0.1"
                       value={profile.config.leverage.inflationRate || 0}
                       onChange={(e) =>
@@ -668,7 +692,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
       </div>
 
       {/* Sticky Bottom Save Bar */}
-      <div className="flex-shrink-0 px-4 py-3 border-t border-slate-200/80 bg-white/95 backdrop-blur-sm safe-bottom">
+      <div className="flex-shrink-0 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] border-t border-slate-200/80 bg-white/95 backdrop-blur-sm">
         <button
           type="button"
           onClick={onDone}

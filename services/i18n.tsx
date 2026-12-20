@@ -1,7 +1,105 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, ReactNode } from 'react'
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react'
+import { trackEvent } from './analytics'
 
 export type Language = 'en' | 'fr' | 'zh-CN' | 'zh-TW'
+
+export const SUPPORTED_LANGUAGES: readonly Language[] = ['en', 'fr', 'zh-CN', 'zh-TW'] as const
+
+export interface DetectLanguageOptions {
+  savedLanguage?: string | null
+  languages?: readonly string[]
+  language?: string | null
+}
+
+const isSupportedLanguage = (value: string | null | undefined): value is Language => {
+  return !!value && (SUPPORTED_LANGUAGES as readonly string[]).includes(value)
+}
+
+const matchLanguageTag = (tag: string): Language | null => {
+  const normalized = tag.trim().toLowerCase().replace(/_/g, '-')
+  if (!normalized) return null
+
+  if (
+    normalized === 'zh-tw' ||
+    normalized.startsWith('zh-tw-') ||
+    normalized === 'zh-hk' ||
+    normalized.startsWith('zh-hk-') ||
+    normalized === 'zh-mo' ||
+    normalized.startsWith('zh-mo-') ||
+    normalized === 'zh-hant' ||
+    normalized.startsWith('zh-hant-')
+  ) {
+    return 'zh-TW'
+  }
+
+  if (
+    normalized === 'zh-cn' ||
+    normalized.startsWith('zh-cn-') ||
+    normalized === 'zh-sg' ||
+    normalized.startsWith('zh-sg-') ||
+    normalized === 'zh-hans' ||
+    normalized.startsWith('zh-hans-')
+  ) {
+    return 'zh-CN'
+  }
+
+  if (normalized === 'fr' || normalized.startsWith('fr-')) {
+    return 'fr'
+  }
+
+  if (normalized === 'en' || normalized.startsWith('en-')) {
+    return 'en'
+  }
+
+  return null
+}
+
+const readSavedLanguage = (): string | null => {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem('app_language')
+  } catch {
+    return null
+  }
+}
+
+export const detectInitialLanguage = (options?: DetectLanguageOptions): Language => {
+  const savedLanguage =
+    options && 'savedLanguage' in options ? options.savedLanguage : readSavedLanguage()
+
+  if (isSupportedLanguage(savedLanguage)) {
+    return savedLanguage
+  }
+
+  const browserLanguages =
+    options && 'languages' in options
+      ? options.languages
+      : typeof navigator !== 'undefined'
+        ? navigator.languages
+        : undefined
+
+  if (browserLanguages && browserLanguages.length > 0) {
+    for (const tag of browserLanguages) {
+      const matched = matchLanguageTag(tag)
+      if (matched) return matched
+    }
+  }
+
+  const primaryLanguage =
+    options && 'language' in options
+      ? options.language
+      : typeof navigator !== 'undefined'
+        ? navigator.language
+        : undefined
+
+  if (primaryLanguage) {
+    const matched = matchLanguageTag(primaryLanguage)
+    if (matched) return matched
+  }
+
+  return 'en'
+}
 
 type Translations = Record<string, string>
 
@@ -689,7 +787,7 @@ const dictionaries: Record<Language, Translations> = {
     profiles: '配置方案',
     addProfile: '新增方案',
     autoGenerate: '自動生成組合',
-    confirmAutoGenerate: '這將根據种子方案自動生成組合。是否繼續？',
+    confirmAutoGenerate: '這將根據種子方案自動生成組合。是否繼續？',
     copyPrefix: '複製-',
     copyProfile: '複製配置方案',
     deleteProfile: '刪除配置方案',
@@ -912,14 +1010,24 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined)
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('app_language')
-    return (saved as Language) || 'en'
-  })
+  const [language, setLanguageState] = useState<Language>(() => detectInitialLanguage())
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language
+    }
+  }, [language])
 
   const setLanguage = (lang: Language) => {
+    if (lang !== language) {
+      trackEvent('language_changed', { fromLanguage: language, toLanguage: lang })
+    }
     setLanguageState(lang)
-    localStorage.setItem('app_language', lang)
+    try {
+      window.localStorage.setItem('app_language', lang)
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
   }
 
   const t = (key: string) => {

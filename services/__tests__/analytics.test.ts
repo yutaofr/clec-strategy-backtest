@@ -1,0 +1,116 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import {
+  resolveAnalyticsProvider,
+  sanitizeAnalyticsProps,
+  createVercelAdapter,
+  createUmamiAdapter,
+  createPostHogAdapter,
+  initAnalytics,
+  setAnalyticsAdapter,
+  getActiveAnalyticsProvider,
+  trackEvent,
+} from '../analytics'
+
+describe('analytics abstraction', () => {
+  afterEach(() => {
+    setAnalyticsAdapter(null)
+  })
+
+  it('resolves supported providers and defaults unknown values to none', () => {
+    expect(resolveAnalyticsProvider(undefined)).toBe('none')
+    expect(resolveAnalyticsProvider('')).toBe('none')
+    expect(resolveAnalyticsProvider('unknown')).toBe('none')
+    expect(resolveAnalyticsProvider('none')).toBe('none')
+    expect(resolveAnalyticsProvider('vercel')).toBe('vercel')
+    expect(resolveAnalyticsProvider('  UMAMI ')).toBe('umami')
+    expect(resolveAnalyticsProvider('PostHog')).toBe('posthog')
+  })
+
+  it('sanitizes props to finite primitives and drops null/undefined', () => {
+    expect(sanitizeAnalyticsProps(undefined)).toBeUndefined()
+    expect(
+      sanitizeAnalyticsProps({
+        a: 'SMART',
+        b: true,
+        c: 42,
+        d: null,
+        e: undefined,
+        f: Number.NaN,
+        g: Number.POSITIVE_INFINITY,
+      }),
+    ).toEqual({
+      a: 'SMART',
+      b: true,
+      c: 42,
+    })
+    expect(sanitizeAnalyticsProps({ onlyNull: null, missing: undefined })).toBeUndefined()
+  })
+
+  it('defaults to noop adapter and never throws', () => {
+    initAnalytics({ provider: 'none' })
+    expect(getActiveAnalyticsProvider()).toBe('none')
+    expect(() => trackEvent('leverage_toggled', { enabled: true })).not.toThrow()
+  })
+
+  it('forwards events to injected vercel track function', () => {
+    const trackFn = vi.fn()
+    setAnalyticsAdapter(createVercelAdapter(trackFn))
+    expect(getActiveAnalyticsProvider()).toBe('vercel')
+
+    trackEvent('strategy_changed', {
+      fromStrategy: 'NO_REBALANCE',
+      toStrategy: 'SMART',
+    })
+
+    expect(trackFn).toHaveBeenCalledTimes(1)
+    expect(trackFn).toHaveBeenCalledWith('strategy_changed', {
+      fromStrategy: 'NO_REBALANCE',
+      toStrategy: 'SMART',
+    })
+  })
+
+  it('forwards events to window.umami.track safely', () => {
+    const umamiTrack = vi.fn()
+    const mockWindow = { umami: { track: umamiTrack } } as unknown as Window
+    setAnalyticsAdapter(createUmamiAdapter(mockWindow))
+
+    trackEvent('pdf_export_completed', { profileCount: 3 })
+    expect(umamiTrack).toHaveBeenCalledWith('pdf_export_completed', { profileCount: 3 })
+
+    // Missing global should be a safe noop
+    setAnalyticsAdapter(createUmamiAdapter({} as unknown as Window))
+    expect(() => trackEvent('pdf_export_failed', { profileCount: 2 })).not.toThrow()
+  })
+
+  it('forwards events to window.posthog.capture safely', () => {
+    const capture = vi.fn()
+    const mockWindow = { posthog: { capture } } as unknown as Window
+    setAnalyticsAdapter(createPostHogAdapter(mockWindow))
+
+    trackEvent('leverage_toggled', { enabled: false })
+    expect(capture).toHaveBeenCalledWith('leverage_toggled', { enabled: false })
+
+    setAnalyticsAdapter(createPostHogAdapter({} as unknown as Window))
+    expect(() => trackEvent('math_modal_opened')).not.toThrow()
+  })
+
+  it('swallows adapter errors so analytics never breaks user flows', () => {
+    setAnalyticsAdapter({
+      provider: 'vercel',
+      track: () => {
+        throw new Error('blocked by extension')
+      },
+    })
+
+    expect(() =>
+      trackEvent('simulation_run', {
+        source: 'manual',
+        profileCount: 2,
+        showBenchmarks: false,
+        hasLeveragedProfile: true,
+        startMonth: '2006-01',
+        endMonth: '2026-11',
+      }),
+    ).not.toThrow()
+  })
+})

@@ -23,6 +23,8 @@ import {
   Play,
 } from 'lucide-react'
 import { LanguageProvider, useTranslation, Language } from './services/i18n'
+import { acquireBodyScrollLock } from './services/scrollLock'
+import { trackEvent } from './services/analytics'
 import { version } from './package.json'
 
 const DEFAULT_CONFIG_A: AssetConfig = {
@@ -181,6 +183,10 @@ const MainApp = () => {
     return saved !== null ? saved === 'true' : true
   })
 
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  )
+
   useEffect(() => {
     const lastDataDate = MARKET_DATA[MARKET_DATA.length - 1].date
     const savedLastDate = localStorage.getItem('app_last_market_date')
@@ -199,10 +205,29 @@ const MainApp = () => {
   }, [])
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(max-width: 1023px)')
+    const syncViewport = () => setIsMobileViewport(mediaQuery.matches)
+    syncViewport()
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', syncViewport)
+      return () => mediaQuery.removeEventListener('change', syncViewport)
+    }
+    mediaQuery.addListener(syncViewport)
+    return () => mediaQuery.removeListener(syncViewport)
+  }, [])
+
+  useEffect(() => {
     if (window.innerWidth < 1024) {
       setSidebarOpen(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!isSidebarOpen || !isMobileViewport) return
+    return acquireBodyScrollLock()
+  }, [isSidebarOpen, isMobileViewport])
 
   useEffect(() => {
     localStorage.setItem('app_profiles', JSON.stringify(profiles))
@@ -235,93 +260,111 @@ const MainApp = () => {
     }
   }, [profiles])
 
-  const handleRunSimulation = useCallback(() => {
-    if (selectedMarketData.length === 0) {
-      setResults([])
-      setIsCalculated(false)
-      return
-    }
+  const handleRunSimulation = useCallback(
+    (source: 'initial' | 'manual' = 'manual') => {
+      if (selectedMarketData.length === 0) {
+        setResults([])
+        setIsCalculated(false)
+        return
+      }
 
-    setIsCalculating(true)
-
-    setTimeout(() => {
-      const newResults: SimulationResult[] = []
-
-      profiles.forEach((profile) => {
-        const strategyFunc = getStrategyByType(profile.strategyType)
-        newResults.push(
-          runBacktest(
-            selectedMarketData,
-            strategyFunc,
-            profile.config,
-            profile.name,
-            profile.color,
-          ),
-        )
+      trackEvent('simulation_run', {
+        source,
+        profileCount: profiles.length,
+        showBenchmarks,
+        hasLeveragedProfile: profiles.some((p) => Boolean(p.config.leverage?.enabled)),
+        startMonth: backtestWindow.startMonth,
+        endMonth: backtestWindow.endMonth,
       })
 
-      if (profiles.length > 0 && showBenchmarks) {
-        const firstProfile = profiles[0]
-        if (!firstProfile) return
-        const baseConfig = firstProfile.config
+      setIsCalculating(true)
 
-        const qqqConfig: AssetConfig = {
-          ...baseConfig,
-          qqqWeight: 100,
-          qldWeight: 0,
-          contributionQqqWeight: 100,
-          contributionQldWeight: 0,
-          leverage: {
-            ...baseConfig.leverage,
-            enabled: false,
-          },
+      setTimeout(() => {
+        const newResults: SimulationResult[] = []
+
+        profiles.forEach((profile) => {
+          const strategyFunc = getStrategyByType(profile.strategyType)
+          newResults.push(
+            runBacktest(
+              selectedMarketData,
+              strategyFunc,
+              profile.config,
+              profile.name,
+              profile.color,
+            ),
+          )
+        })
+
+        if (profiles.length > 0 && showBenchmarks) {
+          const firstProfile = profiles[0]
+          if (!firstProfile) return
+          const baseConfig = firstProfile.config
+
+          const qqqConfig: AssetConfig = {
+            ...baseConfig,
+            qqqWeight: 100,
+            qldWeight: 0,
+            contributionQqqWeight: 100,
+            contributionQldWeight: 0,
+            leverage: {
+              ...baseConfig.leverage,
+              enabled: false,
+            },
+          }
+
+          const qldConfig: AssetConfig = {
+            ...baseConfig,
+            qqqWeight: 0,
+            qldWeight: 100,
+            contributionQqqWeight: 0,
+            contributionQldWeight: 100,
+            leverage: {
+              ...baseConfig.leverage,
+              enabled: false,
+            },
+          }
+
+          newResults.push(
+            runBacktest(
+              selectedMarketData,
+              getStrategyByType('NO_REBALANCE'),
+              qqqConfig,
+              'Benchmark: QQQ',
+              '#64748b',
+            ),
+          )
+
+          newResults.push(
+            runBacktest(
+              selectedMarketData,
+              getStrategyByType('NO_REBALANCE'),
+              qldConfig,
+              'Benchmark: QLD',
+              '#94a3b8',
+            ),
+          )
         }
 
-        const qldConfig: AssetConfig = {
-          ...baseConfig,
-          qqqWeight: 0,
-          qldWeight: 100,
-          contributionQqqWeight: 0,
-          contributionQldWeight: 100,
-          leverage: {
-            ...baseConfig.leverage,
-            enabled: false,
-          },
+        setResults(newResults)
+        setIsCalculated(true)
+        setIsCalculating(false)
+
+        if (window.innerWidth < 1024) {
+          setSidebarOpen(false)
         }
-
-        newResults.push(
-          runBacktest(
-            selectedMarketData,
-            getStrategyByType('NO_REBALANCE'),
-            qqqConfig,
-            'Benchmark: QQQ',
-            '#64748b',
-          ),
-        )
-
-        newResults.push(
-          runBacktest(
-            selectedMarketData,
-            getStrategyByType('NO_REBALANCE'),
-            qldConfig,
-            'Benchmark: QLD',
-            '#94a3b8',
-          ),
-        )
-      }
-
-      setResults(newResults)
-      setIsCalculated(true)
-      setIsCalculating(false)
-
-      if (window.innerWidth < 1024) {
-        setSidebarOpen(false)
-      }
-    }, 100)
-  }, [profiles, selectedMarketData, showBenchmarks])
+      }, 100)
+    },
+    [
+      profiles,
+      selectedMarketData,
+      showBenchmarks,
+      backtestWindow.startMonth,
+      backtestWindow.endMonth,
+    ],
+  )
 
   useEffect(() => {
-    handleRunSimulation()
+    handleRunSimulation('initial')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -329,7 +372,12 @@ const MainApp = () => {
     if (!isCalculated) return
     const index = profiles.findIndex((p) => p.id === profileId)
     if (index >= 0 && results[index]) {
-      setReportResult(results[index])
+      const targetResult = results[index]
+      trackEvent('report_modal_opened', {
+        isBankrupt: targetResult.isBankrupt,
+        isLeveraged: targetResult.isLeveraged,
+      })
+      setReportResult(targetResult)
     }
   }
 
@@ -448,7 +496,7 @@ const MainApp = () => {
         {/* Strategy Configuration Rail / Drawer */}
         <aside
           className={`
-            fixed inset-y-0 left-0 z-50
+            fixed inset-y-0 left-0 z-50 h-[100dvh] max-h-[100dvh] overscroll-contain
             bg-rail border-r border-slate-200/85
             flex flex-col flex-shrink-0
             transition-[transform,width] duration-200 ease-editorial
@@ -459,7 +507,7 @@ const MainApp = () => {
                 ? 'translate-x-0 visible'
                 : '-translate-x-full invisible pointer-events-none lg:pointer-events-auto'
             }
-            lg:translate-x-0 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:z-20
+            lg:translate-x-0 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:max-h-[calc(100dvh-3.5rem)] lg:z-20
             ${
               isSidebarOpen
                 ? 'lg:w-[356px] xl:w-[384px] lg:border-r lg:visible'
@@ -468,7 +516,7 @@ const MainApp = () => {
           `}
         >
           {/* Mobile Drawer Top Header */}
-          <div className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-slate-200/80 bg-white safe-top">
+          <div className="lg:hidden flex items-center justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-3 border-b border-slate-200/80 bg-white flex-shrink-0">
             <div className="flex items-center gap-2">
               <BrandMark />
               <span className="font-bold text-sm text-slate-900">{t('profiles')}</span>
@@ -477,7 +525,7 @@ const MainApp = () => {
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label={t('close')}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -488,7 +536,7 @@ const MainApp = () => {
             <ConfigPanel
               profiles={profiles}
               onProfilesChange={setProfiles}
-              onRun={handleRunSimulation}
+              onRun={() => handleRunSimulation('manual')}
               onViewDetails={handleViewDetails}
               hasResults={isCalculated}
               showBenchmark={showBenchmarks}
@@ -506,7 +554,7 @@ const MainApp = () => {
         </aside>
 
         {/* Main Risk & Backtest Canvas */}
-        <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 safe-bottom">
+        <main className="flex-1 min-w-0 px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:px-8 lg:py-7">
           {isCalculated && results.length > 0 ? (
             <div className="max-w-[1360px] mx-auto animate-surface-in">
               <ResultsDashboard
@@ -529,7 +577,7 @@ const MainApp = () => {
               {profiles.length > 0 ? (
                 <button
                   type="button"
-                  onClick={handleRunSimulation}
+                  onClick={() => handleRunSimulation('manual')}
                   className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold shadow-sm transition-colors duration-150"
                 >
                   <Play className="w-4 h-4 fill-current" />
