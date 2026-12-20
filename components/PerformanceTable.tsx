@@ -1,9 +1,16 @@
 import React, { useMemo, useState } from 'react'
 import { SimulationResult } from '../types'
-import { AlertTriangle, ArrowUpDown, ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
+  HelpCircle,
+  ShieldCheck,
+} from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 
-type SortKey = keyof SimulationResult['metrics'] | 'strategyName'
+type SortKey = keyof SimulationResult['metrics'] | 'strategyName' | 'isBankrupt'
 
 interface PerformanceTableProps {
   results: SimulationResult[]
@@ -28,8 +35,19 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
   const sortedResults = useMemo(() => {
     if (!sortConfig) return results
     return [...results].sort((a, b) => {
-      const aVal = sortConfig.key === 'strategyName' ? a.strategyName : a.metrics[sortConfig.key]
-      const bVal = sortConfig.key === 'strategyName' ? b.strategyName : b.metrics[sortConfig.key]
+      let aVal: string | number
+      let bVal: string | number
+
+      if (sortConfig.key === 'strategyName') {
+        aVal = a.strategyName
+        bVal = b.strategyName
+      } else if (sortConfig.key === 'isBankrupt') {
+        aVal = a.isBankrupt ? 1 : 0
+        bVal = b.isBankrupt ? 1 : 0
+      } else {
+        aVal = a.metrics[sortConfig.key]
+        bVal = b.metrics[sortConfig.key]
+      }
 
       if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1
       if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1
@@ -50,15 +68,19 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
     )
   }
 
+  // Risk & Solvency columns lead; Historical Return columns appear on the right as reference
   const columns: { key: SortKey; label: string; align: 'left' | 'right' }[] = [
     { key: 'strategyName', label: t('col_strategy'), align: 'left' },
-    { key: 'finalBalance', label: t('col_balance'), align: 'right' },
-    { key: 'cagr', label: t('col_cagr'), align: 'right' },
-    { key: 'irr', label: t('col_irr'), align: 'right' },
+    { key: 'isBankrupt', label: t('col_status'), align: 'left' },
     { key: 'maxDrawdown', label: t('col_maxDD'), align: 'right' },
-    { key: 'sharpeRatio', label: t('col_sharpe'), align: 'right' },
-    { key: 'calmarRatio', label: t('col_calmar'), align: 'right' },
+    { key: 'maxRecoveryMonths', label: t('col_recovery'), align: 'right' },
     { key: 'painIndex', label: t('col_pain'), align: 'right' },
+    { key: 'worstYearReturn', label: t('col_worstYear'), align: 'right' },
+    { key: 'calmarRatio', label: t('col_calmar'), align: 'right' },
+    { key: 'sharpeRatio', label: t('col_sharpe'), align: 'right' },
+    { key: 'irr', label: t('col_irr'), align: 'right' },
+    { key: 'cagr', label: t('col_cagr'), align: 'right' },
+    { key: 'finalBalance', label: t('col_balance'), align: 'right' },
   ]
 
   return (
@@ -84,7 +106,7 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
       </div>
 
       <div className="overflow-x-auto custom-scrollbar">
-        <table className="w-full text-sm text-left border-collapse">
+        <table className="w-full text-[13px] text-left border-collapse">
           <thead className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-semibold text-slate-600">
             <tr>
               {columns.map((col, idx) => {
@@ -93,12 +115,14 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                   <th
                     key={col.key}
                     onClick={() => handleSort(col.key)}
-                    className={`px-4 py-3 cursor-pointer group select-none whitespace-nowrap transition-colors duration-150 hover:text-slate-900 ${
+                    className={`px-2.5 py-3 cursor-pointer group select-none whitespace-nowrap transition-colors duration-150 hover:text-slate-900 ${
                       col.align === 'right' ? 'text-right' : 'text-left'
                     } ${
                       idx === 0
-                        ? 'sticky left-0 z-10 bg-slate-50/95 backdrop-blur-sm border-r border-slate-200/60 sm:border-r-0'
+                        ? 'sticky left-0 z-10 bg-slate-50/95 backdrop-blur-sm border-r border-slate-200/60 sm:border-r-0 pl-4'
                         : ''
+                    } ${idx === columns.length - 1 ? 'pr-4' : ''} ${
+                      col.key === 'irr' ? 'border-l border-slate-200/70' : ''
                     } ${isActive ? 'text-blue-700' : ''}`}
                   >
                     <div
@@ -130,11 +154,11 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                   }`}
                 >
                   <td
-                    className={`px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap sticky left-0 z-10 border-r border-slate-100 sm:border-r-0 ${
+                    className={`pl-4 pr-2.5 py-3 font-semibold text-slate-900 whitespace-nowrap sticky left-0 z-10 border-r border-slate-100 sm:border-r-0 ${
                       res.isBankrupt ? 'bg-red-50/95' : isBenchmark ? 'bg-slate-50/95' : 'bg-white'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
                       <span
                         className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                         style={{ backgroundColor: res.color }}
@@ -142,33 +166,56 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                       <span className={isBenchmark ? 'text-slate-600 font-medium' : ''}>
                         {res.strategyName}
                       </span>
-                      {res.isBankrupt && (
-                        <span title={t('bankrupt')} className="text-red-600 flex-shrink-0">
-                          <AlertTriangle className="w-4 h-4" />
-                        </span>
-                      )}
                     </div>
                   </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                    ${Math.round(res.metrics.finalBalance).toLocaleString()}
+
+                  <td className="px-2.5 py-3 whitespace-nowrap">
+                    {res.isBankrupt ? (
+                      <span
+                        title={res.bankruptcyDate || t('bankrupt')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-100/80 px-2 py-0.5 rounded-md font-mono tabular-nums"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>{res.bankruptcyDate || t('bankrupt')}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                        <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>{t('statusSurvived')}</span>
+                      </span>
+                    )}
                   </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-medium text-emerald-700 tabular-nums whitespace-nowrap">
-                    {res.metrics.cagr.toFixed(2)}%
-                  </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-medium text-blue-700 tabular-nums whitespace-nowrap">
-                    {res.metrics.irr.toFixed(2)}%
-                  </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-medium text-red-600 tabular-nums whitespace-nowrap">
+
+                  <td className="px-2.5 py-3 text-right font-mono font-semibold text-red-600 tabular-nums whitespace-nowrap">
                     {res.metrics.maxDrawdown.toFixed(2)}%
                   </td>
-                  <td className="px-4 py-3.5 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
-                    {res.metrics.sharpeRatio.toFixed(2)}
+                  <td className="px-2.5 py-3 text-right font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                    {res.metrics.maxRecoveryMonths} {t('recoveryMonths')}
                   </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-medium text-amber-700 tabular-nums whitespace-nowrap">
+                  <td className="px-2.5 py-3 text-right font-mono font-medium text-violet-700 tabular-nums whitespace-nowrap">
+                    {res.metrics.painIndex.toFixed(2)}
+                  </td>
+                  <td
+                    className={`px-2.5 py-3 text-right font-mono font-medium tabular-nums whitespace-nowrap ${
+                      res.metrics.worstYearReturn < 0 ? 'text-red-600' : 'text-slate-700'
+                    }`}
+                  >
+                    {res.metrics.worstYearReturn.toFixed(2)}%
+                  </td>
+                  <td className="px-2.5 py-3 text-right font-mono font-medium text-amber-700 tabular-nums whitespace-nowrap">
                     {res.metrics.calmarRatio.toFixed(2)}
                   </td>
-                  <td className="px-4 py-3.5 text-right font-mono font-medium text-violet-700 tabular-nums whitespace-nowrap">
-                    {res.metrics.painIndex.toFixed(2)}
+                  <td className="px-2.5 py-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                    {res.metrics.sharpeRatio.toFixed(2)}
+                  </td>
+                  <td className="px-2.5 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap border-l border-slate-100">
+                    {res.metrics.irr.toFixed(2)}%
+                  </td>
+                  <td className="px-2.5 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
+                    {res.metrics.cagr.toFixed(2)}%
+                  </td>
+                  <td className="pl-2.5 pr-4 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
+                    ${Math.round(res.metrics.finalBalance).toLocaleString()}
                   </td>
                 </tr>
               )

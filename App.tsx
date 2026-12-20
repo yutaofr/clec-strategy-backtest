@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { ConfigPanel } from './components/ConfigPanel'
 import { ResultsDashboard } from './components/ResultsDashboard'
-import { MarketMonitor } from './components/MarketMonitor'
 import { FinancialReportModal } from './components/FinancialReportModal'
 import { MARKET_DATA } from './constants'
 import { runBacktest } from './services/simulationEngine'
@@ -20,7 +19,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Activity,
-  LineChart,
+  ShieldCheck,
   Play,
 } from 'lucide-react'
 import { LanguageProvider, useTranslation, Language } from './services/i18n'
@@ -28,12 +27,11 @@ import { version } from './package.json'
 
 const DEFAULT_CONFIG_A: AssetConfig = {
   initialCapital: 1000000,
-  contributionAmount: 5000, // Adjusted relative to 1M capital
+  contributionAmount: 5000,
   contributionIntervalMonths: 1,
-  yearlyContributionMonth: 12, // Default to December
+  yearlyContributionMonth: 12,
   qqqWeight: 50,
   qldWeight: 40,
-  // Conservative DCA: Just buy QQQ
   contributionQqqWeight: 100,
   contributionQldWeight: 0,
   cashYieldAnnual: 2.0,
@@ -43,7 +41,7 @@ const DEFAULT_CONFIG_A: AssetConfig = {
     qqqPledgeRatio: 0.7,
     qldPledgeRatio: 0.0,
     cashPledgeRatio: 0.95,
-    maxLtv: 100, // Default 100% of PLEDGED value (Broker Limit)
+    maxLtv: 100,
     withdrawType: 'PERCENT',
     withdrawValue: 2.0,
     inflationRate: 0.0,
@@ -58,10 +56,9 @@ const DEFAULT_CONFIG_B: AssetConfig = {
   initialCapital: 1000000,
   contributionAmount: 5000,
   contributionIntervalMonths: 1,
-  yearlyContributionMonth: 12, // Default to December
+  yearlyContributionMonth: 12,
   qqqWeight: 10,
   qldWeight: 80,
-  // Aggressive DCA: Match the portfolio weights
   contributionQqqWeight: 10,
   contributionQldWeight: 80,
   cashYieldAnnual: 2.0,
@@ -86,14 +83,14 @@ const INITIAL_PROFILES: Profile[] = [
   {
     id: '1',
     name: 'Conservative',
-    color: '#2563eb', // Blue
+    color: '#2563eb',
     strategyType: 'NO_REBALANCE',
     config: DEFAULT_CONFIG_A,
   },
   {
     id: '2',
     name: 'Aggressive',
-    color: '#ea580c', // Orange (High contrast)
+    color: '#ea580c',
     strategyType: 'SMART',
     config: DEFAULT_CONFIG_B,
   },
@@ -177,19 +174,13 @@ const MainApp = () => {
     [backtestWindow],
   )
 
-  // Reporting Modal State
   const [reportResult, setReportResult] = useState<SimulationResult | null>(null)
 
-  // View state: 'backtest' | 'monitor'
-  const [currentView, setCurrentView] = useState<'backtest' | 'monitor'>('backtest')
-
-  // Sidebar state
   const [isSidebarOpen, setSidebarOpen] = useState(() => {
     const saved = localStorage.getItem('app_sidebar_open')
     return saved !== null ? saved === 'true' : true
   })
 
-  // Cache metadata tracking
   useEffect(() => {
     const lastDataDate = MARKET_DATA[MARKET_DATA.length - 1].date
     const savedLastDate = localStorage.getItem('app_last_market_date')
@@ -207,14 +198,12 @@ const MainApp = () => {
     if (!savedVersion) localStorage.setItem('app_version', version)
   }, [])
 
-  // Auto-collapse on small screens initially
   useEffect(() => {
     if (window.innerWidth < 1024) {
       setSidebarOpen(false)
     }
   }, [])
 
-  // Persistence Effects
   useEffect(() => {
     localStorage.setItem('app_profiles', JSON.stringify(profiles))
   }, [profiles])
@@ -382,17 +371,16 @@ const MainApp = () => {
         </div>
       )}
 
-      {/* Unified Sticky Top Navigation Bar */}
+      {/* Unified Single-Line Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 safe-top">
-        <div className="px-3.5 sm:px-5 lg:px-6 py-2.5 md:h-14 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
+        <div className="px-3.5 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-3">
           {/* Left: Sidebar Toggle + Brand Wordmark */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            {/* Mobile/Tablet Drawer Trigger (< 1024px) */}
             <button
               type="button"
               onClick={() => setSidebarOpen(!isSidebarOpen)}
               aria-label={isSidebarOpen ? t('close') : t('profiles')}
-              className={`lg:hidden inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold transition-colors duration-150 ${
+              className={`lg:hidden inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold transition-colors duration-150 flex-shrink-0 ${
                 isSidebarOpen
                   ? 'bg-slate-900 border-slate-900 text-white'
                   : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
@@ -403,16 +391,15 @@ const MainApp = () => {
               ) : (
                 <SlidersHorizontal className="w-4 h-4" />
               )}
-              <span className="hidden xs:inline sm:inline">{t('profiles')}</span>
+              <span className="hidden sm:inline">{t('profiles')}</span>
             </button>
 
-            {/* Desktop Dock Toggle (>= 1024px) */}
             <button
               type="button"
               onClick={() => setSidebarOpen(!isSidebarOpen)}
               title={isSidebarOpen ? t('collapseSidebar') : t('openSidebar')}
               aria-label={isSidebarOpen ? t('collapseSidebar') : t('openSidebar')}
-              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200/80 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 hover:border-slate-300 transition-colors duration-150"
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200/80 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 hover:border-slate-300 transition-colors duration-150 flex-shrink-0"
             >
               {isSidebarOpen ? (
                 <PanelLeftClose className="w-[18px] h-[18px]" />
@@ -432,43 +419,8 @@ const MainApp = () => {
             </div>
           </div>
 
-          {/* Center: Single Segmented View Switcher (Row 2 on mobile, centered on tablet/desktop) */}
-          <nav
-            aria-label="Primary views"
-            className="order-3 w-full pt-2 border-t border-slate-100 md:order-2 md:w-auto md:pt-0 md:border-t-0 flex justify-center"
-          >
-            <div className="inline-flex w-full md:w-auto bg-slate-100/90 p-1 rounded-xl border border-slate-200/70 gap-1">
-              <button
-                type="button"
-                onClick={() => setCurrentView('backtest')}
-                aria-pressed={currentView === 'backtest'}
-                className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
-                  currentView === 'backtest'
-                    ? 'bg-white text-blue-700 shadow-subtle'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <LineChart className="w-4 h-4" />
-                <span>{t('backtestView')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentView('monitor')}
-                aria-pressed={currentView === 'monitor'}
-                className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
-                  currentView === 'monitor'
-                    ? 'bg-white text-blue-700 shadow-subtle'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Activity className="w-4 h-4" />
-                <span>{t('liveMonitor')}</span>
-              </button>
-            </div>
-          </nav>
-
           {/* Right: Language Switcher */}
-          <div className="order-2 md:order-3 flex items-center">
+          <div className="flex items-center flex-shrink-0">
             <div
               role="group"
               aria-label="Language"
@@ -553,13 +505,9 @@ const MainApp = () => {
           </div>
         </aside>
 
-        {/* Main Analytics Canvas */}
+        {/* Main Risk & Backtest Canvas */}
         <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 safe-bottom">
-          {currentView === 'monitor' ? (
-            <div className="max-w-[1360px] mx-auto animate-surface-in">
-              <MarketMonitor />
-            </div>
-          ) : isCalculated && results.length > 0 ? (
+          {isCalculated && results.length > 0 ? (
             <div className="max-w-[1360px] mx-auto animate-surface-in">
               <ResultsDashboard
                 results={results}
@@ -570,7 +518,7 @@ const MainApp = () => {
           ) : (
             <div className="max-w-lg mx-auto my-16 sm:my-24 bg-white rounded-2xl border border-slate-200/85 shadow-card p-8 text-center animate-surface-in">
               <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto mb-4">
-                <LineChart className="w-6 h-6" />
+                <ShieldCheck className="w-6 h-6" />
               </div>
               <h2 className="text-lg font-bold text-slate-900">
                 {profiles.length === 0 ? t('addProfile') : t('simulationResults')}

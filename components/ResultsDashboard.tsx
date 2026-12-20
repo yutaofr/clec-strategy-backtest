@@ -21,7 +21,6 @@ import {
   TrendingUp,
   Percent,
   Activity,
-  AlertTriangle,
   Scale,
   HelpCircle,
   Zap,
@@ -38,6 +37,7 @@ import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
+import { SolvencyBanner } from './SolvencyBanner'
 import { generateProfessionalReport } from '../services/reportService'
 
 interface ResultsDashboardProps {
@@ -93,10 +93,13 @@ const getCleanAxisConfig = (minVal: number, maxVal: number, targetTicks = 6) => 
   return { step: cleanStep, minBound: cleanMin, maxBound: cleanMax, ticks }
 }
 
-const SectionHeading: React.FC<{ title: string }> = ({ title }) => (
-  <div className="flex items-center gap-3 mb-3.5">
-    <h3 className="text-sm font-semibold text-slate-700 whitespace-nowrap">{title}</h3>
-    <div className="h-px flex-1 bg-slate-200/80" />
+const SectionHeading: React.FC<{ title: string; note?: string }> = ({ title, note }) => (
+  <div className="mb-3.5">
+    <div className="flex items-center gap-3">
+      <h3 className="text-sm font-semibold text-slate-800 whitespace-nowrap">{title}</h3>
+      <div className="h-px flex-1 bg-slate-200/80" />
+    </div>
+    {note && <p className="text-xs text-slate-500 mt-1">{note}</p>}
   </div>
 )
 
@@ -348,8 +351,6 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     (a, b) => b.metrics.calmarRatio - a.metrics.calmarRatio,
   )[0]
 
-  const bankruptStrategies = results.filter((r) => r.isBankrupt)
-
   const axisTickStyle = { fontSize: 11, fill: '#64748B' }
   const legendStyle = { fontSize: '12px', paddingTop: '10px' }
 
@@ -357,25 +358,23 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     <div className="space-y-7">
       {showMath && <MathModelModal onClose={() => setShowMath(false)} />}
 
-      {/* Executive Page Header */}
+      {/* Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-1">
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-slate-900">
-            {t('simulationResults')}
-          </h2>
-          <div className="text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span>
-              {t('comparingPerformance')} {results.length} {t('profiles')}
-            </span>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-slate-900">
+              {t('simulationResults')}
+            </h2>
             {backtestStartMonth && backtestEndMonth && (
               <span className="font-mono text-xs text-slate-500 tabular-nums">
                 {backtestStartMonth} - {backtestEndMonth}
               </span>
             )}
           </div>
+          <p className="text-sm text-slate-600 mt-1 leading-relaxed">{t('riskFirstSubtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
           <button
             type="button"
             onClick={() => setShowMath(true)}
@@ -402,289 +401,41 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         </div>
       </div>
 
-      {/* Bankruptcy Alert Banner */}
-      {bankruptStrategies.length > 0 && (
-        <div className="bg-red-50/90 border border-red-200/90 border-l-4 border-l-red-600 p-4 rounded-xl flex items-start gap-3 animate-surface-in">
-          <AlertTriangle className="text-red-600 w-5 h-5 flex-shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <h3 className="text-red-900 font-semibold text-sm">{t('bankruptcyAlert')}</h3>
-            <p className="text-red-800/90 text-xs mt-1 leading-relaxed">{t('bankruptcyDesc')}</p>
-            <div className="flex flex-wrap gap-2 mt-2.5">
-              {bankruptStrategies.map((s) => (
-                <span
-                  key={s.strategyName}
-                  className="inline-flex items-center gap-1.5 bg-white border border-red-200 text-red-800 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono tabular-nums"
-                >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
-                  {s.strategyName} ({s.bankruptcyDate})
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* #1 Priority: Solvency & Bankruptcy Survival Verdict */}
+      <SolvencyBanner results={results} />
 
-      {/* Executive Return Perspective (Visible immediately above the fold) */}
+      {/* #2 Priority: Risk & Drawdown Resilience Metrics */}
       <section>
-        <SectionHeading title={t('perspective_return')} />
+        <SectionHeading title={t('perspective_risk')} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <MetricCard
-            title={t('bestBalance')}
-            value={`$${Math.round(bestBalance.metrics.finalBalance).toLocaleString()}`}
-            icon={<TrendingUp className="w-4 h-4" />}
-            winnerName={bestBalance.strategyName}
-            winnerColor={bestBalance.color}
+            title={t('lowestDrawdown')}
+            value={`${bestDrawdown.metrics.maxDrawdown.toFixed(2)}%`}
+            icon={<ShieldAlert className="w-4 h-4" />}
+            winnerName={bestDrawdown.strategyName}
+            winnerColor={bestDrawdown.color}
             highlight
           />
           <MetricCard
-            title={t('bestCagr')}
-            value={`${bestCAGR.metrics.cagr.toFixed(2)}%`}
-            icon={<Zap className="w-4 h-4" />}
-            winnerName={bestCAGR.strategyName}
-            winnerColor={bestCAGR.color}
+            title={t('maxRecoveryTime')}
+            value={`${bestRecoveryMonths.metrics.maxRecoveryMonths} ${t('recoveryMonths')}`}
+            icon={<Clock className="w-4 h-4" />}
+            winnerName={bestRecoveryMonths.strategyName}
+            winnerColor={bestRecoveryMonths.color}
             highlight
           />
           <MetricCard
-            title={t('bestIrr')}
-            value={`${bestIRR.metrics.irr.toFixed(2)}%`}
-            icon={<Zap className="w-4 h-4" />}
-            winnerName={bestIRR.strategyName}
-            winnerColor={bestIRR.color}
+            title={t('painIndex')}
+            value={bestPainIndex.metrics.painIndex.toFixed(2)}
+            icon={<Percent className="w-4 h-4" />}
+            winnerName={bestPainIndex.strategyName}
+            winnerColor={bestPainIndex.color}
             highlight
           />
         </div>
       </section>
 
-      {/* Main Chart: Portfolio Growth (CRITICAL: Last direct > div must be height container) */}
-      <div
-        id="portfolio-growth-chart"
-        className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
-      >
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
-              {t('portfolioGrowth')}
-            </h3>
-            {isSelectionMode && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                <BoxSelect className="w-3.5 h-3.5" />
-                {t('selectionModeActive')}
-              </span>
-            )}
-            {(zoomState.left || zoomState.right) && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
-                <ZoomIn className="w-3.5 h-3.5" />
-                {t('zoomed')}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-xs text-slate-500 hidden md:block mr-1">{t('dragToZoom')}</p>
-            <button
-              type="button"
-              onClick={() => setIsSelectionMode(!isSelectionMode)}
-              className={clsx(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors duration-150',
-                isSelectionMode
-                  ? 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700'
-                  : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50 hover:border-slate-300',
-              )}
-              title={t('selectionMode')}
-            >
-              {isSelectionMode ? (
-                <BoxSelect className="w-3.5 h-3.5" />
-              ) : (
-                <MousePointer2 className="w-3.5 h-3.5" />
-              )}
-              <span>{t('selectionMode')}</span>
-            </button>
-
-            {(zoomState.left || zoomState.right) && (
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg border border-slate-200/80 transition-colors duration-150"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{t('resetZoom')}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div style={{ height: `${calculateChartHeight(400)}px` }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={visibleChartData}
-              margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              onMouseDown={(e: any) => e && setRefAreaLeft(e.activeLabel || null)}
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              onMouseMove={(e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null)}
-              onMouseUp={handleZoom}
-              {...({
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                onTouchStart: (e: any) => e && setRefAreaLeft(e.activeLabel || null),
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                onTouchMove: (e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null),
-                onTouchEnd: handleZoom,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              } as any)}
-              style={{ cursor: isSelectionMode ? 'crosshair' : 'default' }}
-            >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis
-                dataKey="date"
-                tick={axisTickStyle}
-                tickFormatter={(val) => val.substring(0, 4)}
-                axisLine={{ stroke: '#E2E8F0' }}
-                tickLine={false}
-                minTickGap={24}
-              />
-              <YAxis
-                tick={axisTickStyle}
-                axisLine={false}
-                tickLine={false}
-                width={62}
-                tickFormatter={formatCompactCurrencyTick}
-                domain={[currentGrowthConfig.minBound, currentGrowthConfig.maxBound]}
-                ticks={currentGrowthConfig.ticks}
-                interval={0}
-                allowDataOverflow={true}
-              />
-              <Tooltip content={<ChartTooltip formatType="currency" />} />
-              <Legend wrapperStyle={legendStyle} />
-              <Line
-                dataKey="_yAnchor"
-                stroke="none"
-                dot={false}
-                activeDot={false}
-                legendType="none"
-                connectNulls
-              />
-              {refAreaLeft && refAreaRight && (
-                <ReferenceArea
-                  x1={refAreaLeft}
-                  x2={refAreaRight}
-                  strokeOpacity={0.35}
-                  fill="#2563EB"
-                  fillOpacity={0.1}
-                />
-              )}
-              {chartResults.map((res) => {
-                const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
-                return (
-                  <Line
-                    key={res.strategyName}
-                    type="monotone"
-                    dataKey={res.strategyName}
-                    legendType="plainline"
-                    stroke={isBenchmark ? '#94A3B8' : res.color}
-                    strokeWidth={isBenchmark ? 1.5 : 2.4}
-                    strokeDasharray={isBenchmark ? '5 4' : undefined}
-                    dot={false}
-                    activeDot={{ r: 4, strokeWidth: 2, stroke: '#FFFFFF' }}
-                    isAnimationActive={!isLargeSet}
-                  />
-                )
-              })}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {isLargeSet && (
-          <p className="text-xs text-slate-500 mt-3 text-center">{t('largeSetWarning')}</p>
-        )}
-      </div>
-
-      {/* Performance Comparison Ledger */}
-      <PerformanceTable results={results} onOpenMathModal={() => setShowMath(true)} />
-
-      {/* Risk & Ratio Perspectives */}
-      <div className="space-y-6">
-        <section>
-          <SectionHeading title={t('perspective_risk')} />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <MetricCard
-              title={t('lowestDrawdown')}
-              value={`${bestDrawdown.metrics.maxDrawdown.toFixed(2)}%`}
-              icon={<ShieldAlert className="w-4 h-4" />}
-              winnerName={bestDrawdown.strategyName}
-              winnerColor={bestDrawdown.color}
-            />
-            <MetricCard
-              title={t('maxRecoveryTime')}
-              value={`${bestRecoveryMonths.metrics.maxRecoveryMonths} ${t('recoveryMonths')}`}
-              icon={<Clock className="w-4 h-4" />}
-              winnerName={bestRecoveryMonths.strategyName}
-              winnerColor={bestRecoveryMonths.color}
-            />
-            <MetricCard
-              title={t('painIndex')}
-              value={bestPainIndex.metrics.painIndex.toFixed(2)}
-              icon={<Percent className="w-4 h-4" />}
-              winnerName={bestPainIndex.strategyName}
-              winnerColor={bestPainIndex.color}
-            />
-          </div>
-        </section>
-
-        <section>
-          <SectionHeading title={t('perspective_ratio')} />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <MetricCard
-              title={t('bestSharpe')}
-              value={bestSharpe.metrics.sharpeRatio.toFixed(2)}
-              icon={<Activity className="w-4 h-4" />}
-              winnerName={bestSharpe.strategyName}
-              winnerColor={bestSharpe.color}
-            />
-            <MetricCard
-              title={t('calmarRatio')}
-              value={bestCalmar.metrics.calmarRatio.toFixed(2)}
-              icon={<Scale className="w-4 h-4" />}
-              winnerName={bestCalmar.strategyName}
-              winnerColor={bestCalmar.color}
-            />
-          </div>
-        </section>
-      </div>
-
-      {/* Annual Returns Chart */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card">
-        <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900 mb-4">
-          {t('worstYear')}
-        </h3>
-        <div style={{ height: `${calculateChartHeight(300)}px` }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={annualReturnsData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis
-                dataKey="year"
-                tick={axisTickStyle}
-                axisLine={{ stroke: '#E2E8F0' }}
-                tickLine={false}
-              />
-              <YAxis tick={axisTickStyle} axisLine={false} tickLine={false} width={48} unit="%" />
-              <ReferenceLine y={0} stroke="#CBD5E1" strokeWidth={1.2} />
-              <Tooltip content={<ChartTooltip formatType="percent" />} />
-              <Legend wrapperStyle={legendStyle} iconType="circle" />
-              {chartResults.map((res) => (
-                <Bar
-                  key={res.strategyName}
-                  dataKey={res.strategyName}
-                  fill={res.color}
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={!isLargeSet}
-                />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Drawdown Chart */}
+      {/* #3 Priority: Lead Stress Chart - Historical Drawdown */}
       <div
         id="drawdown-chart"
         className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
@@ -692,7 +443,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900 mb-4">
           {t('historicalDrawdown')}
         </h3>
-        <div style={{ height: `${calculateChartHeight(300)}px` }}>
+        <div style={{ height: `${calculateChartHeight(340)}px` }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={drawdownData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -743,7 +494,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     type="monotone"
                     dataKey={res.strategyName}
                     stroke={isBenchmark ? '#94A3B8' : res.color}
-                    strokeWidth={isBenchmark ? 1.5 : 2}
+                    strokeWidth={isBenchmark ? 1.5 : 2.2}
                     strokeDasharray={isBenchmark ? '5 4' : undefined}
                     dot={false}
                     activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
@@ -756,87 +507,94 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         </div>
       </div>
 
-      {/* Beta Chart */}
-      <div
-        id="beta-chart"
-        className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
-      >
-        <div className="mb-4">
-          <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
-            {t('betaChartTitle')}
-          </h3>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('betaChartDesc')}</p>
-        </div>
-        <div style={{ height: `${calculateChartHeight(300)}px` }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={betaData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis
-                dataKey="date"
-                tick={axisTickStyle}
-                tickFormatter={(val) => val.substring(0, 4)}
-                axisLine={{ stroke: '#E2E8F0' }}
-                tickLine={false}
-                minTickGap={24}
-              />
-              <YAxis
-                tick={axisTickStyle}
-                axisLine={false}
-                tickLine={false}
-                width={44}
-                domain={[
-                  0,
-                  (dataMax: number) => getCleanAxisConfig(0, Math.max(1, dataMax), 5).maxBound,
-                ]}
-                ticks={(() => {
-                  const dataMax = results.reduce(
-                    (max, res) => Math.max(max, ...res.history.map((h) => h.beta)),
-                    0,
-                  )
-                  return getCleanAxisConfig(0, Math.max(1, dataMax), 5).ticks
-                })()}
-                interval={0}
-              />
-              <ReferenceLine y={1} stroke="#CBD5E1" strokeDasharray="4 4" />
-              <Tooltip content={<ChartTooltip formatType="number" />} />
-              <Legend wrapperStyle={legendStyle} iconType="plainline" />
-              {chartResults.map((res) => {
-                const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
-                return (
-                  <Line
-                    key={res.strategyName}
-                    type="monotone"
-                    dataKey={res.strategyName}
-                    stroke={isBenchmark ? '#94A3B8' : res.color}
-                    strokeWidth={isBenchmark ? 1.5 : 2}
-                    strokeDasharray={isBenchmark ? '5 4' : undefined}
-                    dot={false}
-                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                    name={`${res.strategyName} Beta`}
-                    isAnimationActive={!isLargeSet}
-                  />
-                )
-              })}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      {/* #4 Priority: Risk-First Comparison Table */}
+      <PerformanceTable results={results} onOpenMathModal={() => setShowMath(true)} />
 
-      {/* LTV Chart - Only visible if leverage is used */}
-      {leveragedProfiles.length > 0 && (
+      {/* #5 Priority: Leverage, Risk Exposure & Liquidity Cushion Diagnostics */}
+      <div className="space-y-6">
+        <SectionHeading title={t('sectionRiskDiagnostics')} />
+
+        {/* LTV Chart - Highest leverage diagnostic when asset pledge is active */}
+        {leveragedProfiles.length > 0 && (
+          <div
+            id="ltv-chart"
+            className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
+          >
+            <div className="mb-4">
+              <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
+                {t('ltvChartTitle')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('ltvChartDesc')}</p>
+            </div>
+            <div style={{ height: `${calculateChartHeight(300)}px` }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={ltvData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="date"
+                    tick={axisTickStyle}
+                    tickFormatter={(val) => val.substring(0, 4)}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    tickLine={false}
+                    minTickGap={24}
+                  />
+                  <YAxis
+                    tick={axisTickStyle}
+                    axisLine={false}
+                    tickLine={false}
+                    width={48}
+                    unit="%"
+                    domain={[
+                      0,
+                      (dataMax: number) =>
+                        Math.min(100, getCleanAxisConfig(0, Math.max(10, dataMax), 5).maxBound),
+                    ]}
+                    ticks={(() => {
+                      const dataMax = results.reduce(
+                        (max, res) => Math.max(max, ...res.history.map((h) => h.ltv)),
+                        0,
+                      )
+                      const config = getCleanAxisConfig(0, Math.max(10, dataMax), 5)
+                      return config.ticks.filter((tickVal) => tickVal <= 100)
+                    })()}
+                    interval={0}
+                    allowDataOverflow={false}
+                  />
+                  <Tooltip content={<ChartTooltip formatType="percent" />} />
+                  <Legend wrapperStyle={legendStyle} iconType="circle" />
+                  {chartResults.map((res) => (
+                    <Line
+                      key={res.strategyName}
+                      type="monotone"
+                      dataKey={res.strategyName}
+                      stroke={res.color}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                      name={`${res.strategyName} LTV`}
+                      isAnimationActive={!isLargeSet}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Portfolio Beta Exposure */}
         <div
-          id="ltv-chart"
+          id="beta-chart"
           className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
         >
           <div className="mb-4">
             <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
-              {t('ltvChartTitle')}
+              {t('betaChartTitle')}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('ltvChartDesc')}</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('betaChartDesc')}</p>
           </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={ltvData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+              <LineChart data={betaData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis
                   dataKey="date"
@@ -850,136 +608,373 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                   tick={axisTickStyle}
                   axisLine={false}
                   tickLine={false}
-                  width={48}
-                  unit="%"
+                  width={44}
                   domain={[
                     0,
-                    (dataMax: number) =>
-                      Math.min(100, getCleanAxisConfig(0, Math.max(10, dataMax), 5).maxBound),
+                    (dataMax: number) => getCleanAxisConfig(0, Math.max(1, dataMax), 5).maxBound,
                   ]}
                   ticks={(() => {
                     const dataMax = results.reduce(
-                      (max, res) => Math.max(max, ...res.history.map((h) => h.ltv)),
+                      (max, res) => Math.max(max, ...res.history.map((h) => h.beta)),
                       0,
                     )
-                    const config = getCleanAxisConfig(0, Math.max(10, dataMax), 5)
-                    return config.ticks.filter((tickVal) => tickVal <= 100)
+                    return getCleanAxisConfig(0, Math.max(1, dataMax), 5).ticks
                   })()}
                   interval={0}
-                  allowDataOverflow={false}
                 />
-                <Tooltip content={<ChartTooltip formatType="percent" />} />
-                <Legend wrapperStyle={legendStyle} iconType="circle" />
-                {chartResults.map((res) => (
-                  <Line
-                    key={res.strategyName}
-                    type="monotone"
-                    dataKey={res.strategyName}
-                    stroke={res.color}
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                    name={`${res.strategyName} LTV`}
-                    isAnimationActive={!isLargeSet}
-                  />
-                ))}
+                <ReferenceLine y={1} stroke="#CBD5E1" strokeDasharray="4 4" />
+                <Tooltip content={<ChartTooltip formatType="number" />} />
+                <Legend wrapperStyle={legendStyle} iconType="plainline" />
+                {chartResults.map((res) => {
+                  const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
+                  return (
+                    <Line
+                      key={res.strategyName}
+                      type="monotone"
+                      dataKey={res.strategyName}
+                      stroke={isBenchmark ? '#94A3B8' : res.color}
+                      strokeWidth={isBenchmark ? 1.5 : 2}
+                      strokeDasharray={isBenchmark ? '5 4' : undefined}
+                      dot={false}
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                      name={`${res.strategyName} Beta`}
+                      isAnimationActive={!isLargeSet}
+                    />
+                  )
+                })}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
-      )}
 
-      {/* Cash Exposure Grid */}
-      {cashCharts.length > 0 && (
-        <section className="space-y-4">
-          <div>
-            <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
-              {t('cashAllocationAnalysis')}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{t('cashAnalysisDesc')}</p>
-          </div>
+        {/* Cash Cushion / Liquidity Buffer Grid */}
+        {cashCharts.length > 0 && (
+          <section className="space-y-4">
+            <div>
+              <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
+                {t('cashAllocationAnalysis')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{t('cashAnalysisDesc')}</p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
-            {cashCharts.map(({ res, data }) => (
-              <div
-                key={res.strategyName}
-                className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/85 shadow-card flex flex-col"
-              >
-                <div className="flex items-center gap-2 mb-3">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: res.color }}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+              {cashCharts.map(({ res, data }) => (
+                <div
+                  key={res.strategyName}
+                  className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/85 shadow-card flex flex-col"
+                >
+                  <div className="flex items-center gap-2 mb-3">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: res.color }}
+                    />
+                    <h4 className="font-semibold text-sm text-slate-900 truncate">
+                      {res.strategyName}
+                    </h4>
+                  </div>
+                  <div className="h-[200px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart
+                        data={data}
+                        margin={{ top: 4, right: 4, left: -12, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 10, fill: '#64748B' }}
+                          tickFormatter={(val) => val.substring(0, 4)}
+                          axisLine={{ stroke: '#E2E8F0' }}
+                          tickLine={false}
+                          minTickGap={45}
+                        />
+                        <YAxis
+                          yAxisId="left"
+                          tick={{ fontSize: 10, fill: '#64748B' }}
+                          axisLine={false}
+                          tickLine={false}
+                          unit="%"
+                        />
+                        <YAxis
+                          yAxisId="right"
+                          orientation="right"
+                          tick={{ fontSize: 10, fill: '#059669' }}
+                          axisLine={false}
+                          tickLine={false}
+                          width={46}
+                          tickFormatter={formatCompactCurrencyTick}
+                        />
+                        <Tooltip content={<ChartTooltip formatType="auto" />} />
+                        <Area
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="equityPct"
+                          stackId="1"
+                          stroke={res.color}
+                          fill={res.color}
+                          fillOpacity={0.38}
+                          name={t('equityPct')}
+                        />
+                        <Area
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="cashPct"
+                          stackId="1"
+                          stroke="#059669"
+                          fill="#10B981"
+                          fillOpacity={0.42}
+                          name={t('cashPct')}
+                        />
+                        <Line
+                          yAxisId="right"
+                          type="monotone"
+                          dataKey="cashAmount"
+                          stroke="#047857"
+                          strokeWidth={2}
+                          dot={false}
+                          name={t('cashAmount')}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Worst Year / Annual Returns Distribution */}
+        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card">
+          <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900 mb-4">
+            {t('worstYear')}
+          </h3>
+          <div style={{ height: `${calculateChartHeight(300)}px` }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={annualReturnsData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <XAxis
+                  dataKey="year"
+                  tick={axisTickStyle}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickLine={false}
+                />
+                <YAxis tick={axisTickStyle} axisLine={false} tickLine={false} width={48} unit="%" />
+                <ReferenceLine y={0} stroke="#CBD5E1" strokeWidth={1.2} />
+                <Tooltip content={<ChartTooltip formatType="percent" />} />
+                <Legend wrapperStyle={legendStyle} iconType="circle" />
+                {chartResults.map((res) => (
+                  <Bar
+                    key={res.strategyName}
+                    dataKey={res.strategyName}
+                    fill={res.color}
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={!isLargeSet}
                   />
-                  <h4 className="font-semibold text-sm text-slate-900 truncate">
-                    {res.strategyName}
-                  </h4>
-                </div>
-                <div className="h-[200px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={data} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fontSize: 10, fill: '#64748B' }}
-                        tickFormatter={(val) => val.substring(0, 4)}
-                        axisLine={{ stroke: '#E2E8F0' }}
-                        tickLine={false}
-                        minTickGap={45}
-                      />
-                      <YAxis
-                        yAxisId="left"
-                        tick={{ fontSize: 10, fill: '#64748B' }}
-                        axisLine={false}
-                        tickLine={false}
-                        unit="%"
-                      />
-                      <YAxis
-                        yAxisId="right"
-                        orientation="right"
-                        tick={{ fontSize: 10, fill: '#059669' }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={46}
-                        tickFormatter={formatCompactCurrencyTick}
-                      />
-                      <Tooltip content={<ChartTooltip formatType="auto" />} />
-                      <Area
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="equityPct"
-                        stackId="1"
-                        stroke={res.color}
-                        fill={res.color}
-                        fillOpacity={0.38}
-                        name={t('equityPct')}
-                      />
-                      <Area
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="cashPct"
-                        stackId="1"
-                        stroke="#059669"
-                        fill="#10B981"
-                        fillOpacity={0.42}
-                        name={t('cashPct')}
-                      />
-                      <Line
-                        yAxisId="right"
-                        type="monotone"
-                        dataKey="cashAmount"
-                        stroke="#047857"
-                        strokeWidth={2}
-                        dot={false}
-                        name={t('cashAmount')}
-                      />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            ))}
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Risk-Reward Efficiency Perspective */}
+        <section>
+          <SectionHeading title={t('perspective_ratio')} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <MetricCard
+              title={t('bestSharpe')}
+              value={bestSharpe.metrics.sharpeRatio.toFixed(2)}
+              icon={<Activity className="w-4 h-4" />}
+              winnerName={bestSharpe.strategyName}
+              winnerColor={bestSharpe.color}
+            />
+            <MetricCard
+              title={t('calmarRatio')}
+              value={bestCalmar.metrics.calmarRatio.toFixed(2)}
+              icon={<Scale className="w-4 h-4" />}
+              winnerName={bestCalmar.strategyName}
+              winnerColor={bestCalmar.color}
+            />
           </div>
         </section>
-      )}
+      </div>
+
+      {/* Secondary Section: Historical Return Reference (Explicitly Non-Predictive) */}
+      <div className="space-y-6 pt-2">
+        <SectionHeading
+          title={t('sectionHistoricalReference')}
+          note={t('historicalReferenceNote')}
+        />
+
+        {/* Portfolio Growth Chart (CRITICAL: Last direct > div must stay dynamic height container) */}
+        <div
+          id="portfolio-growth-chart"
+          className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
+        >
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
+                {t('portfolioGrowth')}
+              </h3>
+              {isSelectionMode && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                  <BoxSelect className="w-3.5 h-3.5" />
+                  {t('selectionModeActive')}
+                </span>
+              )}
+              {(zoomState.left || zoomState.right) && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  {t('zoomed')}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-xs text-slate-500 hidden md:block mr-1">{t('dragToZoom')}</p>
+              <button
+                type="button"
+                onClick={() => setIsSelectionMode(!isSelectionMode)}
+                className={clsx(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors duration-150',
+                  isSelectionMode
+                    ? 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700'
+                    : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50 hover:border-slate-300',
+                )}
+                title={t('selectionMode')}
+              >
+                {isSelectionMode ? (
+                  <BoxSelect className="w-3.5 h-3.5" />
+                ) : (
+                  <MousePointer2 className="w-3.5 h-3.5" />
+                )}
+                <span>{t('selectionMode')}</span>
+              </button>
+
+              {(zoomState.left || zoomState.right) && (
+                <button
+                  type="button"
+                  onClick={handleZoomOut}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg border border-slate-200/80 transition-colors duration-150"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t('resetZoom')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div style={{ height: `${calculateChartHeight(400)}px` }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={visibleChartData}
+                margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                onMouseDown={(e: any) => e && setRefAreaLeft(e.activeLabel || null)}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                onMouseMove={(e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null)}
+                onMouseUp={handleZoom}
+                {...({
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  onTouchStart: (e: any) => e && setRefAreaLeft(e.activeLabel || null),
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  onTouchMove: (e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null),
+                  onTouchEnd: handleZoom,
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+                style={{ cursor: isSelectionMode ? 'crosshair' : 'default' }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <XAxis
+                  dataKey="date"
+                  tick={axisTickStyle}
+                  tickFormatter={(val) => val.substring(0, 4)}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickLine={false}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={axisTickStyle}
+                  axisLine={false}
+                  tickLine={false}
+                  width={62}
+                  tickFormatter={formatCompactCurrencyTick}
+                  domain={[currentGrowthConfig.minBound, currentGrowthConfig.maxBound]}
+                  ticks={currentGrowthConfig.ticks}
+                  interval={0}
+                  allowDataOverflow={true}
+                />
+                <Tooltip content={<ChartTooltip formatType="currency" />} />
+                <Legend wrapperStyle={legendStyle} />
+                <Line
+                  dataKey="_yAnchor"
+                  stroke="none"
+                  dot={false}
+                  activeDot={false}
+                  legendType="none"
+                  connectNulls
+                />
+                {refAreaLeft && refAreaRight && (
+                  <ReferenceArea
+                    x1={refAreaLeft}
+                    x2={refAreaRight}
+                    strokeOpacity={0.35}
+                    fill="#2563EB"
+                    fillOpacity={0.1}
+                  />
+                )}
+                {chartResults.map((res) => {
+                  const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
+                  return (
+                    <Line
+                      key={res.strategyName}
+                      type="monotone"
+                      dataKey={res.strategyName}
+                      legendType="plainline"
+                      stroke={isBenchmark ? '#94A3B8' : res.color}
+                      strokeWidth={isBenchmark ? 1.5 : 2.2}
+                      strokeDasharray={isBenchmark ? '5 4' : undefined}
+                      dot={false}
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: '#FFFFFF' }}
+                      isAnimationActive={!isLargeSet}
+                    />
+                  )
+                })}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          {isLargeSet && (
+            <p className="text-xs text-slate-500 mt-3 text-center">{t('largeSetWarning')}</p>
+          )}
+        </div>
+
+        {/* Historical Absolute Return Metrics (De-emphasized reference) */}
+        <section>
+          <SectionHeading title={t('perspective_return')} />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <MetricCard
+              title={t('bestBalance')}
+              value={`$${Math.round(bestBalance.metrics.finalBalance).toLocaleString()}`}
+              icon={<TrendingUp className="w-4 h-4" />}
+              winnerName={bestBalance.strategyName}
+              winnerColor={bestBalance.color}
+            />
+            <MetricCard
+              title={t('bestCagr')}
+              value={`${bestCAGR.metrics.cagr.toFixed(2)}%`}
+              icon={<Zap className="w-4 h-4" />}
+              winnerName={bestCAGR.strategyName}
+              winnerColor={bestCAGR.color}
+            />
+            <MetricCard
+              title={t('bestIrr')}
+              value={`${bestIRR.metrics.irr.toFixed(2)}%`}
+              icon={<Zap className="w-4 h-4" />}
+              winnerName={bestIRR.strategyName}
+              winnerColor={bestIRR.color}
+            />
+          </div>
+        </section>
+      </div>
     </div>
   )
 }
