@@ -82,6 +82,17 @@ export const resolveAnalyticsProvider = (raw?: string | null): AnalyticsProvider
     : 'none'
 }
 
+export const shouldRenderVercelAnalytics = (
+  rawProvider?: string | null,
+  isVercelDeploy = false,
+): boolean => {
+  const trimmed = rawProvider?.trim()
+  if (trimmed) {
+    return resolveAnalyticsProvider(trimmed) === 'vercel'
+  }
+  return isVercelDeploy
+}
+
 export const sanitizeAnalyticsProps = (
   props?: AnalyticsProps,
 ): Record<string, AnalyticsPrimitive> | undefined => {

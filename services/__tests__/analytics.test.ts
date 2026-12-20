@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   resolveAnalyticsProvider,
+  shouldRenderVercelAnalytics,
   sanitizeAnalyticsProps,
   createVercelAdapter,
   createUmamiAdapter,
@@ -92,6 +93,16 @@ describe('analytics abstraction', () => {
 
     setAnalyticsAdapter(createPostHogAdapter({} as unknown as Window))
     expect(() => trackEvent('math_modal_opened')).not.toThrow()
+  })
+
+  it('renders Vercel Analytics component only on Vercel deploys or explicit vercel provider', () => {
+    expect(shouldRenderVercelAnalytics(undefined, false)).toBe(false)
+    expect(shouldRenderVercelAnalytics('', false)).toBe(false)
+    expect(shouldRenderVercelAnalytics(undefined, true)).toBe(true)
+    expect(shouldRenderVercelAnalytics('none', true)).toBe(false)
+    expect(shouldRenderVercelAnalytics('umami', true)).toBe(false)
+    expect(shouldRenderVercelAnalytics('vercel', false)).toBe(true)
+    expect(shouldRenderVercelAnalytics('  VERCEL ', false)).toBe(true)
   })
 
   it('swallows adapter errors so analytics never breaks user flows', () => {

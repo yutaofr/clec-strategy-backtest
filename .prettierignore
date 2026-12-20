@@ -4,3 +4,4 @@ coverage
 package-lock.json
 test-results
 playwright-report
+.wrangler
