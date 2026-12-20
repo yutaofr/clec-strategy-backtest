@@ -257,3 +257,124 @@ test.describe('Social Sharing Metadata (Open Graph / Twitter Card)', () => {
     expect(imgResponse.headers()['content-type']).toContain('image/png')
   })
 })
+
+test.describe('Returning User Persistence & Legacy Profile Compatibility', () => {
+  test('preserves existing localStorage profiles, custom window, and preferences across reloads', async ({
+    browser,
+  }) => {
+    const legacyProfiles = [
+      {
+        id: 'legacy-dca-1',
+        name: 'Legacy DCA Plan',
+        color: '#059669',
+        strategyType: 'DCA',
+        config: {
+          initialCapital: 250000,
+          contributionAmount: 2000,
+          contributionIntervalMonths: 1,
+          qqqWeight: 60,
+          qldWeight: 20,
+          contributionQqqWeight: 70,
+          contributionQldWeight: 30,
+          cashYieldAnnual: 3.5,
+          leverage: {
+            enabled: false,
+            interestRate: 4.5,
+            qqqPledgeRatio: 0.7,
+            qldPledgeRatio: 0,
+            cashPledgeRatio: 0.95,
+            maxLtv: 60,
+            withdrawType: 'PERCENT',
+            withdrawValue: 0,
+            inflationRate: 0,
+          },
+        },
+      },
+      {
+        id: 'custom-pledge-2',
+        name: 'My Taiwan Pledge Strategy',
+        color: '#7c3aed',
+        strategyType: 'FLEXIBLE_1',
+        config: {
+          initialCapital: 1200000,
+          contributionAmount: 3000,
+          contributionIntervalMonths: 3,
+          yearlyContributionMonth: 12,
+          qqqWeight: 40,
+          qldWeight: 40,
+          contributionQqqWeight: 50,
+          contributionQldWeight: 50,
+          cashYieldAnnual: 2.5,
+          leverage: {
+            enabled: true,
+            interestRate: 5.2,
+            qqqPledgeRatio: 0.7,
+            qldPledgeRatio: 0.0,
+            cashPledgeRatio: 0.95,
+            maxLtv: 65,
+            withdrawType: 'PERCENT',
+            withdrawValue: 2.5,
+            inflationRate: 2.0,
+            interestType: 'CAPITALIZED',
+            ltvBasis: 'TOTAL_ASSETS',
+          },
+          annualExpenseAmount: 36000,
+          cashCoverageYears: 12,
+        },
+      },
+    ]
+
+    const context = await browser.newContext({ locale: 'zh-TW' })
+    const page = await context.newPage()
+    const pageErrors: string[] = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+
+    // Seed pre-existing v1.4.2 user localStorage state on first visit only
+    await page.goto('/')
+    await page.evaluate((profiles) => {
+      window.localStorage.setItem('app_profiles', JSON.stringify(profiles))
+      window.localStorage.setItem('app_show_benchmark', 'true')
+      window.localStorage.setItem('app_backtest_start_month', '2015-01')
+      window.localStorage.setItem('app_backtest_end_month', '2024-12')
+      window.localStorage.setItem('app_backtest_window_custom', 'true')
+      window.localStorage.setItem('app_language', 'zh-CN')
+      window.localStorage.setItem('app_version', '1.4.2')
+    }, legacyProfiles)
+
+    // Reload to simulate returning user arriving on the updated app
+    await page.reload()
+
+    // Saved language (zh-CN) must take priority over browser locale (zh-TW)
+    await expect(page.locator('h1').last()).toContainText('QQQ 回测工具')
+    await expect(page.getByTestId('solvency-banner')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.recharts-surface').first()).toBeVisible({ timeout: 15000 })
+
+    // Verify both returning profiles rendered and were not replaced by defaults
+    await expect(page.getByText('Legacy DCA Plan').first()).toBeVisible()
+    await expect(page.getByText('My Taiwan Pledge Strategy').first()).toBeVisible()
+    await expect(page.getByText('2015-01 - 2024-12').first()).toBeVisible()
+
+    // Reload a second time and audit raw localStorage integrity
+    await page.reload()
+    await expect(page.getByTestId('solvency-banner')).toBeVisible({ timeout: 15000 })
+
+    const persisted = await page.evaluate(() => ({
+      profiles: JSON.parse(window.localStorage.getItem('app_profiles') || '[]'),
+      showBenchmark: window.localStorage.getItem('app_show_benchmark'),
+      startMonth: window.localStorage.getItem('app_backtest_start_month'),
+      endMonth: window.localStorage.getItem('app_backtest_end_month'),
+      isCustom: window.localStorage.getItem('app_backtest_window_custom'),
+      language: window.localStorage.getItem('app_language'),
+    }))
+
+    expect(persisted.profiles).toEqual(legacyProfiles)
+    expect(persisted.showBenchmark).toBe('true')
+    expect(persisted.startMonth).toBe('2015-01')
+    expect(persisted.endMonth).toBe('2024-12')
+    expect(persisted.isCustom).toBe('true')
+    expect(persisted.language).toBe('zh-CN')
+    expect(pageErrors).toEqual([])
+
+    await context.close()
+  })
+})

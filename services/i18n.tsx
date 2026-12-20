@@ -787,7 +787,7 @@ const dictionaries: Record<Language, Translations> = {
     profiles: '配置方案',
     addProfile: '新增方案',
     autoGenerate: '自動生成組合',
-    confirmAutoGenerate: '這將根據种子方案自動生成組合。是否繼續？',
+    confirmAutoGenerate: '這將根據種子方案自動生成組合。是否繼續？',
     copyPrefix: '複製-',
     copyProfile: '複製配置方案',
     deleteProfile: '刪除配置方案',
