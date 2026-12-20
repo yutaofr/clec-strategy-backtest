@@ -15,13 +15,13 @@ import {
 } from './services/marketDataWindow'
 import { AssetConfig, Profile, SimulationResult } from './types'
 import {
-  LayoutDashboard,
-  Settings2,
+  SlidersHorizontal,
   X,
   PanelLeftClose,
   PanelLeftOpen,
   Activity,
   LineChart,
+  Play,
 } from 'lucide-react'
 import { LanguageProvider, useTranslation, Language } from './services/i18n'
 import { version } from './package.json'
@@ -123,6 +123,28 @@ const getInitialBacktestWindow = (): BacktestWindowState => {
   })
 }
 
+const BrandMark = () => (
+  <svg viewBox="0 0 28 28" fill="none" aria-hidden="true" className="w-7 h-7 flex-shrink-0">
+    <rect width="28" height="28" rx="8" fill="#0F172A" />
+    <path
+      d="M6.5 19.5L11.5 14.2L15.2 16.8L21.5 8.5"
+      stroke="#38BDF8"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M6.5 21.5L12 18.2L16.2 19.3L21.5 13.5"
+      stroke="#60A5FA"
+      strokeOpacity="0.45"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="21.5" cy="8.5" r="2.2" fill="#FFFFFF" />
+  </svg>
+)
+
 const MainApp = () => {
   const { t, language, setLanguage } = useTranslation()
   const [profiles, setProfiles] = useState<Profile[]>(() => {
@@ -167,23 +189,18 @@ const MainApp = () => {
     return saved !== null ? saved === 'true' : true
   })
 
-  // Clear results if market data has changed (cache busting)
+  // Cache metadata tracking
   useEffect(() => {
     const lastDataDate = MARKET_DATA[MARKET_DATA.length - 1].date
     const savedLastDate = localStorage.getItem('app_last_market_date')
     const savedVersion = localStorage.getItem('app_version')
 
-    // Only clear if the version has major change or market data extended significantly
-    // and we are NOT in a testing environment (though window.CI isn't always set)
     if (savedLastDate && savedLastDate !== lastDataDate) {
-      // Market data updated - just record the new date, don't necessarily clear everything
-      // unless the user explicitly wants to reset. For now, let's just update the tracker.
       localStorage.setItem('app_last_market_date', lastDataDate)
     }
 
     if (savedVersion && savedVersion !== version) {
       localStorage.setItem('app_version', version)
-      // If major version changed, we could clear, but let's be conservative to not break tests
     }
 
     if (!savedLastDate) localStorage.setItem('app_last_market_date', lastDataDate)
@@ -238,11 +255,9 @@ const MainApp = () => {
 
     setIsCalculating(true)
 
-    // Using setTimeout to allow UI to render the "Calculating" state before heavy CPU task
     setTimeout(() => {
       const newResults: SimulationResult[] = []
 
-      // 1. Run Strategy Backtests
       profiles.forEach((profile) => {
         const strategyFunc = getStrategyByType(profile.strategyType)
         newResults.push(
@@ -256,13 +271,11 @@ const MainApp = () => {
         )
       })
 
-      // 2. Add Benchmarks (based on the first profile's capital/contribution settings)
       if (profiles.length > 0 && showBenchmarks) {
         const firstProfile = profiles[0]
         if (!firstProfile) return
         const baseConfig = firstProfile.config
 
-        // Benchmark: QQQ (Nasdaq 100)
         const qqqConfig: AssetConfig = {
           ...baseConfig,
           qqqWeight: 100,
@@ -271,11 +284,10 @@ const MainApp = () => {
           contributionQldWeight: 0,
           leverage: {
             ...baseConfig.leverage,
-            enabled: false, // Benchmarks are unleveraged
+            enabled: false,
           },
         }
 
-        // Benchmark: QLD (2x Leveraged Nasdaq 100)
         const qldConfig: AssetConfig = {
           ...baseConfig,
           qqqWeight: 0,
@@ -284,18 +296,17 @@ const MainApp = () => {
           contributionQldWeight: 100,
           leverage: {
             ...baseConfig.leverage,
-            enabled: false, // Benchmarks are unleveraged
+            enabled: false,
           },
         }
 
-        // Run Benchmarks (QQQ & QLD)
         newResults.push(
           runBacktest(
             selectedMarketData,
             getStrategyByType('NO_REBALANCE'),
             qqqConfig,
             'Benchmark: QQQ',
-            '#64748b', // Slate-500
+            '#64748b',
           ),
         )
 
@@ -305,7 +316,7 @@ const MainApp = () => {
             getStrategyByType('NO_REBALANCE'),
             qldConfig,
             'Benchmark: QLD',
-            '#94a3b8', // Slate-400
+            '#94a3b8',
           ),
         )
       }
@@ -314,11 +325,10 @@ const MainApp = () => {
       setIsCalculated(true)
       setIsCalculating(false)
 
-      // Auto close on mobile only
       if (window.innerWidth < 1024) {
         setSidebarOpen(false)
       }
-    }, 100) // Small delay to yield to UI thread
+    }, 100)
   }, [profiles, selectedMarketData, showBenchmarks])
 
   useEffect(() => {
@@ -328,8 +338,6 @@ const MainApp = () => {
 
   const handleViewDetails = (profileId: string) => {
     if (!isCalculated) return
-    // We need to map the profile ID to the result index.
-    // Since results map 1:1 to profiles array order:
     const index = profiles.findIndex((p) => p.id === profileId)
     if (index >= 0 && results[index]) {
       setReportResult(results[index])
@@ -338,157 +346,193 @@ const MainApp = () => {
 
   const LangButton = ({ code, label }: { code: Language; label: string }) => (
     <button
+      type="button"
       onClick={() => setLanguage(code)}
-      className={`text-xs px-2 py-1 rounded transition-colors font-medium ${language === code ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-200'}`}
+      aria-pressed={language === code}
+      className={`px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-colors duration-150 ${
+        language === code
+          ? 'bg-white text-slate-900 shadow-subtle'
+          : 'text-slate-600 hover:text-slate-900'
+      }`}
     >
       {label}
     </button>
   )
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans text-slate-900 relative overflow-x-hidden">
+    <div className="min-h-[100dvh] bg-canvas flex flex-col font-sans text-slate-900 relative overflow-x-clip">
       {/* Financial Report Modal */}
       {reportResult && (
         <FinancialReportModal result={reportResult} onClose={() => setReportResult(null)} />
       )}
 
-      {/* Mobile/Tablet Portrait Header (< 1024px) */}
-      <div className="lg:hidden bg-white p-4 border-b border-slate-200 sticky top-0 z-40 flex flex-col gap-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LayoutDashboard className="text-blue-600" />
-            <h1 className="font-bold text-lg">
-              {t('appTitle')}
-              <span className="ml-1 text-[10px] font-mono text-slate-400 font-normal">
-                v{version}
-              </span>
-            </h1>
-          </div>
-
-          <button
-            onClick={() => setSidebarOpen(!isSidebarOpen)}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-all ${isSidebarOpen ? 'bg-blue-600 border-blue-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-600'}`}
-          >
-            {isSidebarOpen ? <X className="w-5 h-5" /> : <Settings2 className="w-5 h-5" />}
-            <span className="text-sm font-medium">{isSidebarOpen ? t('done') : t('profiles')}</span>
-          </button>
-        </div>
-
-        <div className="flex justify-between items-center">
-          <span className="text-xs text-slate-400 font-medium">
-            {isCalculated ? `${t('comparingPerformance')} ${results.length}` : ''}
-          </span>
-          <div className="flex gap-1">
-            <LangButton code="en" label="EN" />
-            <LangButton code="fr" label="FR" />
-            <LangButton code="zh-CN" label="简" />
-            <LangButton code="zh-TW" label="繁" />
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Backdrop Overlay */}
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
       {/* Calculating Overlay */}
       {isCalculating && (
-        <div className="fixed inset-0 bg-white/60 backdrop-blur-[2px] z-[100] flex flex-col items-center justify-center">
-          <div className="bg-white p-8 rounded-2xl shadow-2xl border border-slate-100 flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200">
-            <div className="relative">
-              <div className="w-16 h-16 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
-              <Activity className="absolute inset-0 m-auto w-6 h-6 text-blue-600 animate-pulse" />
+        <div className="fixed inset-0 bg-slate-950/20 backdrop-blur-[3px] z-[100] flex items-center justify-center p-4">
+          <div className="bg-white/95 backdrop-blur-md px-8 py-7 rounded-2xl shadow-elevated border border-slate-200/80 flex flex-col items-center gap-4 animate-modal-in max-w-xs w-full">
+            <div className="relative w-14 h-14 flex items-center justify-center">
+              <div className="absolute inset-0 border-[3px] border-slate-100 border-t-blue-700 rounded-full animate-spin" />
+              <Activity className="w-5 h-5 text-blue-700" />
             </div>
             <div className="text-center">
-              <h3 className="font-bold text-slate-800 text-lg">{t('calculating')}</h3>
-              <p className="text-sm text-slate-400 mt-1">{t('calculationDesc')}</p>
+              <h3 className="font-semibold text-slate-900 text-base">{t('calculating')}</h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('calculationDesc')}</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Sidebar Container */}
-      <aside
-        className={`
-            fixed inset-y-0 left-0 z-50 
-            bg-slate-50 border-r border-slate-200 
-            flex flex-col flex-shrink-0
-            transition-all duration-300 ease-in-out
-            shadow-2xl lg:shadow-none
-            
-            /* Mobile Logic: slide in/out */
-            ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-            w-80
-            
-            /* Desktop Logic: Sticky, variable width, reset fixed positioning */
-            lg:translate-x-0 lg:static lg:inset-auto lg:h-screen lg:sticky lg:top-0
-            ${isSidebarOpen ? 'lg:w-80 xl:w-96 lg:border-r' : 'lg:w-0 lg:border-none lg:overflow-hidden'}
-          `}
-      >
-        {/* Sidebar Header (Fixed within sidebar) */}
-        <div className="flex-shrink-0 p-4 border-b border-slate-200 bg-slate-50 flex flex-col gap-4">
-          <div className="hidden lg:flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <LayoutDashboard className="text-blue-600 w-6 h-6" />
-              <h1 className="font-bold text-xl tracking-tight text-slate-800">
-                {t('appTitle')}
-                <span className="ml-2 text-xs font-mono text-slate-400 font-normal tracking-normal">
+      {/* Unified Sticky Top Navigation Bar */}
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 safe-top">
+        <div className="px-3.5 sm:px-5 lg:px-6 py-2.5 md:h-14 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
+          {/* Left: Sidebar Toggle + Brand Wordmark */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {/* Mobile/Tablet Drawer Trigger (< 1024px) */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(!isSidebarOpen)}
+              aria-label={isSidebarOpen ? t('close') : t('profiles')}
+              className={`lg:hidden inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold transition-colors duration-150 ${
+                isSidebarOpen
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+              }`}
+            >
+              {isSidebarOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <SlidersHorizontal className="w-4 h-4" />
+              )}
+              <span className="hidden xs:inline sm:inline">{t('profiles')}</span>
+            </button>
+
+            {/* Desktop Dock Toggle (>= 1024px) */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(!isSidebarOpen)}
+              title={isSidebarOpen ? t('collapseSidebar') : t('openSidebar')}
+              aria-label={isSidebarOpen ? t('collapseSidebar') : t('openSidebar')}
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200/80 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 hover:border-slate-300 transition-colors duration-150"
+            >
+              {isSidebarOpen ? (
+                <PanelLeftClose className="w-[18px] h-[18px]" />
+              ) : (
+                <PanelLeftOpen className="w-[18px] h-[18px]" />
+              )}
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandMark />
+              <h1 className="font-bold text-[15px] sm:text-[17px] tracking-[-0.025em] text-slate-900 truncate flex items-baseline gap-1.5">
+                <span className="truncate">{t('appTitle')}</span>
+                <span className="text-xs font-mono font-normal text-slate-500 hidden sm:inline">
                   v{version}
                 </span>
               </h1>
             </div>
-
-            {/* Desktop Collapse Button */}
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="p-1.5 hover:bg-slate-200 rounded-md text-slate-500 transition-colors"
-              title="Collapse Sidebar"
-            >
-              <PanelLeftClose className="w-5 h-5" />
-            </button>
           </div>
 
-          <div className="hidden lg:flex gap-1">
-            <LangButton code="en" label="English" />
-            <LangButton code="fr" label="Français" />
-            <LangButton code="zh-CN" label="简体中文" />
-            <LangButton code="zh-TW" label="繁體中文" />
-          </div>
+          {/* Center: Single Segmented View Switcher (Row 2 on mobile, centered on tablet/desktop) */}
+          <nav
+            aria-label="Primary views"
+            className="order-3 w-full pt-2 border-t border-slate-100 md:order-2 md:w-auto md:pt-0 md:border-t-0 flex justify-center"
+          >
+            <div className="inline-flex w-full md:w-auto bg-slate-100/90 p-1 rounded-xl border border-slate-200/70 gap-1">
+              <button
+                type="button"
+                onClick={() => setCurrentView('backtest')}
+                aria-pressed={currentView === 'backtest'}
+                className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
+                  currentView === 'backtest'
+                    ? 'bg-white text-blue-700 shadow-subtle'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LineChart className="w-4 h-4" />
+                <span>{t('backtestView')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentView('monitor')}
+                aria-pressed={currentView === 'monitor'}
+                className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
+                  currentView === 'monitor'
+                    ? 'bg-white text-blue-700 shadow-subtle'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Activity className="w-4 h-4" />
+                <span>{t('liveMonitor')}</span>
+              </button>
+            </div>
+          </nav>
 
-          <div className="flex bg-slate-200/50 p-1 rounded-xl gap-1">
-            <button
-              onClick={() => setCurrentView('backtest')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-bold transition-all ${
-                currentView === 'backtest'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
+          {/* Right: Language Switcher */}
+          <div className="order-2 md:order-3 flex items-center">
+            <div
+              role="group"
+              aria-label="Language"
+              className="inline-flex items-center bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/70 gap-0.5"
             >
-              <LineChart className="w-4 h-4" />
-              {t('backtestView')}
-            </button>
-            <button
-              onClick={() => setCurrentView('monitor')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-bold transition-all ${
-                currentView === 'monitor'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <Activity className="w-4 h-4" />
-              {t('liveMonitor')}
-            </button>
+              <LangButton code="en" label="EN" />
+              <LangButton code="fr" label="FR" />
+              <LangButton code="zh-CN" label="简" />
+              <LangButton code="zh-TW" label="繁" />
+            </div>
           </div>
         </div>
+      </header>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-8">
-          {/* Wrapper to ensure width stability during transitions */}
-          <div className="min-w-[18rem]">
+      {/* Workspace Container */}
+      <div className="flex flex-1 min-h-0 relative">
+        {/* Mobile/Tablet Backdrop Overlay */}
+        {isSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px] z-40 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+
+        {/* Strategy Configuration Rail / Drawer */}
+        <aside
+          className={`
+            fixed inset-y-0 left-0 z-50
+            bg-rail border-r border-slate-200/85
+            flex flex-col flex-shrink-0
+            transition-[transform,width] duration-200 ease-editorial
+            shadow-elevated lg:shadow-none
+            w-[min(23rem,90vw)]
+            ${
+              isSidebarOpen
+                ? 'translate-x-0 visible'
+                : '-translate-x-full invisible pointer-events-none lg:pointer-events-auto'
+            }
+            lg:translate-x-0 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:z-20
+            ${
+              isSidebarOpen
+                ? 'lg:w-[356px] xl:w-[384px] lg:border-r lg:visible'
+                : 'lg:w-0 lg:border-r-0 lg:overflow-hidden lg:invisible'
+            }
+          `}
+        >
+          {/* Mobile Drawer Top Header */}
+          <div className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-slate-200/80 bg-white safe-top">
+            <div className="flex items-center gap-2">
+              <BrandMark />
+              <span className="font-bold text-sm text-slate-900">{t('profiles')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label={t('close')}
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Inner Stable Container for ConfigPanel */}
+          <div className="flex-1 min-h-0 flex flex-col lg:min-w-[356px] xl:min-w-[384px]">
             <ConfigPanel
               profiles={profiles}
               onProfilesChange={setProfiles}
@@ -506,52 +550,57 @@ const MainApp = () => {
                 setIsCalculated(false)
               }}
             />
+          </div>
+        </aside>
 
-            <div className="mt-8 px-2 text-xs text-slate-400 leading-relaxed hidden lg:block">
-              <p>
-                {t('dataRange')}: {MIN_MARKET_MONTH} - {MAX_MARKET_MONTH}
-              </p>
-              <p className="mt-2">{t('appDesc')}</p>
+        {/* Main Analytics Canvas */}
+        <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 safe-bottom">
+          {currentView === 'monitor' ? (
+            <div className="max-w-[1360px] mx-auto animate-surface-in">
+              <MarketMonitor />
             </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 lg:p-8 relative">
-        {/* Desktop Expand Button (Floating) */}
-        <div
-          className={`fixed top-6 left-6 z-30 transition-opacity duration-300 ${!isSidebarOpen && window.innerWidth >= 1024 ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
-        >
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="hidden lg:flex bg-white p-2.5 rounded-lg shadow-lg border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 transition-all"
-            title="Open Sidebar"
-          >
-            <PanelLeftOpen className="w-6 h-6" />
-          </button>
-        </div>
-
-        {currentView === 'monitor' ? (
-          <div className="max-w-7xl mx-auto animate-in fade-in duration-500">
-            <MarketMonitor />
-          </div>
-        ) : isCalculated && results.length > 0 ? (
-          <div className="max-w-7xl mx-auto animate-in fade-in duration-500">
-            <div className="mb-6 hidden lg:block">
-              <h2 className="text-2xl font-bold text-slate-800">{t('simulationResults')}</h2>
-              <p className="text-slate-500">
-                {t('comparingPerformance')} {results.length} {t('profiles')}.
-              </p>
+          ) : isCalculated && results.length > 0 ? (
+            <div className="max-w-[1360px] mx-auto animate-surface-in">
+              <ResultsDashboard
+                results={results}
+                backtestStartMonth={backtestWindow.startMonth}
+                backtestEndMonth={backtestWindow.endMonth}
+              />
             </div>
-            <ResultsDashboard results={results} />
-          </div>
-        ) : (
-          <div className="flex items-center justify-center h-full text-slate-400">
-            {profiles.length === 0 ? t('addProfile') : t('runComparison')}
-          </div>
-        )}
-      </main>
+          ) : (
+            <div className="max-w-lg mx-auto my-16 sm:my-24 bg-white rounded-2xl border border-slate-200/85 shadow-card p-8 text-center animate-surface-in">
+              <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto mb-4">
+                <LineChart className="w-6 h-6" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">
+                {profiles.length === 0 ? t('addProfile') : t('simulationResults')}
+              </h2>
+              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+                {profiles.length === 0 ? t('noProfilesHint') : t('readyToRunHint')}
+              </p>
+              {profiles.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleRunSimulation}
+                  className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold shadow-sm transition-colors duration-150"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  {t('runComparison')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  className="mt-6 lg:hidden inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition-colors duration-150"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  {t('profiles')}
+                </button>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   )
 }
