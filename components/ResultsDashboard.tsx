@@ -39,7 +39,6 @@ import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
 import { SolvencyBanner } from './SolvencyBanner'
-import { generateProfessionalReport } from '../services/reportService'
 
 interface ResultsDashboardProps {
   results: SimulationResult[]
@@ -330,6 +329,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       hasLeveragedProfile: leveragedProfiles.length > 0,
     })
     try {
+      const { generateProfessionalReport } = await import('../services/reportService')
       await generateProfessionalReport(results)
       trackEvent('pdf_export_completed', { profileCount: results.length })
     } catch (err) {

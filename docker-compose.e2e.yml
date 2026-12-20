@@ -21,6 +21,7 @@ services:
     working_dir: /app
     volumes:
       - .:/app
+      - /app/node_modules
       - ./playwright-report:/app/playwright-report
     environment:
       - CI=true

@@ -14,6 +14,11 @@ COPY . .
 RUN bun run lint
 RUN bun run check-format
 
+ARG VITE_BASE_PATH=/
+ARG VITE_SITE_URL=
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+ENV VITE_SITE_URL=${VITE_SITE_URL}
+
 RUN bun run build
 
 # --- Production Stage ---
