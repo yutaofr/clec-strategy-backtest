@@ -27,3 +27,5 @@ test-results/*
 test-results/.last-run.json
 e2e/docs/*
 report/*
+.wrangler
+.dev.vars*

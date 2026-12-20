@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { LanguageProvider, useTranslation, Language } from './services/i18n'
 import { acquireBodyScrollLock } from './services/scrollLock'
-import { trackEvent } from './services/analytics'
+import { shouldRenderVercelAnalytics, trackEvent } from './services/analytics'
 import { version } from './package.json'
 
 const DEFAULT_CONFIG_A: AssetConfig = {
@@ -602,10 +602,16 @@ const MainApp = () => {
 }
 
 export default function App() {
+  const rawProvider = import.meta.env.VITE_ANALYTICS_PROVIDER
+  const showVercelAnalytics = shouldRenderVercelAnalytics(
+    typeof rawProvider === 'string' ? rawProvider : undefined,
+    import.meta.env.VITE_IS_VERCEL_DEPLOY === 'true',
+  )
+
   return (
     <LanguageProvider>
       <MainApp />
-      <Analytics />
+      {showVercelAnalytics && <Analytics />}
     </LanguageProvider>
   )
 }
