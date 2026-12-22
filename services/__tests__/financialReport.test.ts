@@ -88,10 +88,12 @@ describe('i18n dictionaries for balance sheet and risk scope disclosure', () => 
 
   it('discloses the Unit NAV (TWR) basis on every math model that uses it, in all languages', () => {
     const expectedDisclosures: Record<(typeof SUPPORTED_LANGUAGES)[number], string> = {
-      en: '(Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
-      fr: '(Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)',
-      'zh-CN': '（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
-      'zh-TW': '（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      en: '(Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
+      fr: '(Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
+      'zh-CN':
+        '（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      'zh-TW':
+        '（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     }
 
     for (const lang of SUPPORTED_LANGUAGES) {
@@ -106,6 +108,7 @@ describe('i18n dictionaries for balance sheet and risk scope disclosure', () => 
         expect(dict[key], `${lang}.${key}`).toContain(expectedDisclosures[lang])
       }
       expect(dict.math_twr).toContain('TWR')
+      expect(dict.math_twr_formula, `${lang}.math_twr_formula`).toContain('F_t = C_t - W_t')
       expect(dict.math_calmar_formula).toContain('CAGR (TWR)')
       expect(dict.math_sharpe_expl).toContain('1e-9')
     }

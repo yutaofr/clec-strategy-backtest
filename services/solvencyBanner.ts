@@ -61,3 +61,12 @@ export const getNavWipeoutDate = (result: SimulationResult): string | null => {
 
 export const hasSurvivingNavWipeout = (result: SimulationResult): boolean =>
   getNavWipeoutDate(result) !== null
+
+/**
+ * Runs that may win a best-of card on a Unit NAV metric. A late wipeout can still show a short
+ * recovery time or a low Pain Index, so wiped-out runs only rank when nothing else is left.
+ */
+export const getUnitNavRankable = (results: SimulationResult[]): SimulationResult[] => {
+  const intact = results.filter((result) => !hasSurvivingNavWipeout(result))
+  return intact.length > 0 ? intact : results
+}

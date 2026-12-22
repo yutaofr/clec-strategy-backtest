@@ -260,7 +260,7 @@ export const dictionaries: Record<Language, Translations> = {
     math_title: 'Performance Math Models',
     math_cagr: 'CAGR (TWR)',
     math_cagr_expl:
-      'Compound annual growth of the strategy itself, measured on Unit NAV from the first funded month. Earlier versions used the account balance, so new contributions looked like profit and runs with regular investing showed a higher figure. (Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
+      'Compound annual growth of the strategy itself, measured on Unit NAV from the first funded month. Earlier versions used the account balance, so new contributions looked like profit and runs with regular investing showed a higher figure. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
     math_cagr_formula: 'CAGR = (End NAV / Start NAV)^(1/years) - 1',
     math_irr: 'IRR',
     math_irr_expl:
@@ -268,19 +268,19 @@ export const dictionaries: Record<Language, Translations> = {
     math_irr_formula: 'NPV = Σ (CashFlow_t / (1 + IRR)^t) = 0',
     math_dd: 'Max Drawdown',
     math_dd_expl:
-      'The largest loss from a peak to a later trough. (Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
+      'The largest loss from a peak to a later trough. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
     math_dd_formula: 'MaxDD = (Peak NAV - Trough NAV) / Peak NAV',
     math_sharpe: 'Sharpe Ratio',
     math_sharpe_expl:
-      'Risk-adjusted return: excess return per unit of volatility, from monthly Unit NAV returns. Returns 0 when monthly volatility is practically zero (σ ≤ 1e-9), as with pure cash. (Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
+      'Risk-adjusted return: excess return per unit of volatility, from monthly Unit NAV returns. Returns 0 when monthly volatility is practically zero (σ ≤ 1e-9), as with pure cash. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
     math_calmar: 'Calmar Ratio (TWR)',
     math_calmar_expl:
-      'Return relative to drawdown risk. Return and drawdown both use Unit NAV, so they stay comparable. (Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
+      'Return relative to drawdown risk. Return and drawdown both use Unit NAV, so they stay comparable. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
     math_calmar_formula: 'Calmar = CAGR (TWR) / Max Drawdown (TWR)',
     math_pain: 'Pain Index (Ulcer)',
     math_pain_expl:
-      "Measures the depth and duration of drawdowns. Unlike Max Drawdown, which is a single point, the Pain Index captures the 'cumulative stress' of being in a drawdown. (Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)",
+      "Measures the depth and duration of drawdowns. Unlike Max Drawdown, which is a single point, the Pain Index captures the 'cumulative stress' of being in a drawdown. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Drawdown_t^2) / n )',
     // Misc
     done: 'Done',
@@ -348,7 +348,7 @@ export const dictionaries: Record<Language, Translations> = {
       'For historical path verification only. Past returns do not predict future results.',
     // Unit NAV (TWR) vs account cash flows
     twrRiskSectionNote:
-      'Based on Unit NAV (TWR): deposits, withdrawals and borrowing do not count as gains or losses.',
+      'Based on Unit NAV (TWR): deposits, withdrawals and loan principal do not count as gains or losses; loan interest and leverage effects do.',
     twrRatioSectionNote:
       'Based on Unit NAV (TWR): both return and risk exclude external cash flows.',
     tableBasisLegend:
@@ -374,7 +374,8 @@ export const dictionaries: Record<Language, Translations> = {
     math_twr: 'Unit NAV (TWR)',
     math_twr_expl:
       'Works like a fund share that starts at 1. Deposits, withdrawals and pledged borrowing change the number of units, not the NAV. Price moves, cash interest and loan interest change the NAV. If equity is wiped out, the NAV stays at 0 even if later deposits rebuild the balance.',
-    math_twr_formula: 'NAV_t = NAV_(t-1) × (Equity_t before cash flows / Equity_(t-1))',
+    math_twr_formula:
+      'NAV_t = NAV_(t-1) × (Equity_t - F_t) / Equity_(t-1), where F_t = C_t - W_t (deposits minus withdrawals, including loan principal paid out)',
   },
   fr: {
     appTitle: 'Backtesteur QQQ',
@@ -529,7 +530,7 @@ export const dictionaries: Record<Language, Translations> = {
     math_title: 'Modèles Mathématiques',
     math_cagr: 'CAGR (TWR)',
     math_cagr_expl:
-      "Croissance annuelle composée de la stratégie elle-même, mesurée sur la valeur liquidative depuis le premier mois investi. Les versions précédentes utilisaient le solde du compte : les nouveaux versements passaient pour des gains et le chiffre était plus élevé en cas d'investissement régulier. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)",
+      "Croissance annuelle composée de la stratégie elle-même, mesurée sur la valeur liquidative depuis le premier mois investi. Les versions précédentes utilisaient le solde du compte : les nouveaux versements passaient pour des gains et le chiffre était plus élevé en cas d'investissement régulier. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
     math_cagr_formula: 'CAGR = (VL Fin / VL Début)^(1/années) - 1',
     math_irr: 'TRI',
     math_irr_expl:
@@ -537,19 +538,19 @@ export const dictionaries: Record<Language, Translations> = {
     math_irr_formula: 'VAN = Σ (Flux_t / (1 + TRI)^t) = 0',
     math_dd: 'Drawdown Max',
     math_dd_expl:
-      "La perte maximale observée d'un sommet à un creux ultérieur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)",
+      "La perte maximale observée d'un sommet à un creux ultérieur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
     math_dd_formula: 'MaxDD = (VL Sommet - VL Creux) / VL Sommet',
     math_sharpe: 'Ratio de Sharpe',
     math_sharpe_expl:
-      'Rendement ajusté au risque : rendement excédentaire par unité de volatilité, à partir des rendements mensuels de la valeur liquidative. Vaut 0 quand la volatilité mensuelle est quasi nulle (σ ≤ 1e-9), par exemple en cash pur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)',
+      'Rendement ajusté au risque : rendement excédentaire par unité de volatilité, à partir des rendements mensuels de la valeur liquidative. Vaut 0 quand la volatilité mensuelle est quasi nulle (σ ≤ 1e-9), par exemple en cash pur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
     math_calmar: 'Ratio de Calmar (TWR)',
     math_calmar_expl:
-      'Rendement rapporté au risque de baisse. Le rendement et le drawdown utilisent tous deux la valeur liquidative et restent donc comparables. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)',
+      'Rendement rapporté au risque de baisse. Le rendement et le drawdown utilisent tous deux la valeur liquidative et restent donc comparables. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
     math_calmar_formula: 'Calmar = CAGR (TWR) / Drawdown Max (TWR)',
     math_pain: 'Indice de Douleur (Ulcer Index)',
     math_pain_expl:
-      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)",
+      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Baisse_t^2) / n )',
     done: 'Terminé',
     dataRange: 'Plage de données',
@@ -619,7 +620,7 @@ export const dictionaries: Record<Language, Translations> = {
       'Vérification de trajectoire historique uniquement. Les rendements passés ne préjugent pas du futur.',
     // Unit NAV (TWR) vs account cash flows
     twrRiskSectionNote:
-      'Basé sur la valeur liquidative (TWR) : versements, retraits et emprunts ne comptent ni comme gains ni comme pertes.',
+      'Basé sur la valeur liquidative (TWR) : versements, retraits et capital emprunté ne comptent ni comme gains ni comme pertes ; les intérêts du prêt et l’effet de levier, si.',
     twrRatioSectionNote:
       'Basé sur la valeur liquidative (TWR) : rendement et risque excluent les flux externes.',
     tableBasisLegend:
@@ -647,7 +648,8 @@ export const dictionaries: Record<Language, Translations> = {
     math_twr: 'Valeur liquidative (TWR)',
     math_twr_expl:
       'Fonctionne comme une part de fonds qui démarre à 1. Versements, retraits et emprunts sur nantissement modifient le nombre de parts, pas la VL. Les variations de prix, les intérêts du cash et ceux du prêt modifient la VL. Si les fonds propres sont épuisés, la VL reste à 0 même si des versements ultérieurs reconstituent le solde.',
-    math_twr_formula: 'VL_t = VL_(t-1) × (Actif net_t avant flux / Actif net_(t-1))',
+    math_twr_formula:
+      'VL_t = VL_(t-1) × (Actif net_t - F_t) / Actif net_(t-1), avec F_t = C_t - W_t (versements moins retraits, capital emprunté versé compris)',
   },
   'zh-CN': {
     appTitle: 'QQQ 回测工具',
@@ -795,7 +797,7 @@ export const dictionaries: Record<Language, Translations> = {
     math_title: '绩效指标数学模型',
     math_cagr: '复合年均增长率 (CAGR · TWR)',
     math_cagr_expl:
-      '策略本身的年化涨幅，从首次入金的月份开始，用单位净值计算。旧版按账户余额计算，会把新投入的本金也当成收益，所以有定投时旧数字偏高。（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      '策略本身的年化涨幅，从首次入金的月份开始，用单位净值计算。旧版按账户余额计算，会把新投入的本金也当成收益，所以有定投时旧数字偏高。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_cagr_formula: 'CAGR = (期末单位净值 / 期初单位净值)^(1/年数) - 1',
     math_irr: '内部收益率 (IRR)',
     math_irr_expl:
@@ -803,19 +805,19 @@ export const dictionaries: Record<Language, Translations> = {
     math_irr_formula: 'NPV = Σ (现金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
     math_dd_expl:
-      '在选定周期内，从某个高点到之后低点的最大跌幅。（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      '在选定周期内，从某个高点到之后低点的最大跌幅。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_dd_formula: 'MaxDD = (单位净值峰值 - 单位净值谷值) / 单位净值峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
     math_sharpe_expl:
-      '衡量风险调整后的收益，即每承受一单位波动能换来多少超额回报，按单位净值的月度涨跌计算。月度波动几乎为零时（标准差 ≤ 1e-9，例如纯现金）记为 0。（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      '衡量风险调整后的收益，即每承受一单位波动能换来多少超额回报，按单位净值的月度涨跌计算。月度波动几乎为零时（标准差 ≤ 1e-9，例如纯现金）记为 0。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_sharpe_formula: 'Sharpe = (平均回报率 - 无风险利率) / 回报率标准差',
     math_calmar: '卡玛比率 (TWR)',
     math_calmar_expl:
-      '衡量收益与最大回撤风险的比值。收益和回撤都用单位净值计算，口径一致、可以直接比较。（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      '衡量收益与最大回撤风险的比值。收益和回撤都用单位净值计算，口径一致、可以直接比较。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_calmar_formula: 'CalmarRatio = CAGR (TWR) / 最大回撤 (TWR)',
     math_pain: '痛苦指数 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_pain_formula: 'Pain Index = √[ Σ(当日回撤%^2) / 样本总数 ]',
     done: '完成',
     dataRange: '数据范围',
@@ -877,7 +879,8 @@ export const dictionaries: Record<Language, Translations> = {
     sectionHistoricalReference: '历史收益参考',
     historicalReferenceNote: '仅供历史路径复盘参考，历史业绩无法预测或代表未来收益。',
     // Unit NAV (TWR) vs account cash flows
-    twrRiskSectionNote: '按单位净值 (TWR) 计算：定投、取款和借款都不算作盈亏。',
+    twrRiskSectionNote:
+      '按单位净值 (TWR) 计算：定投、取款和借款本金都不算作盈亏，贷款利息和杠杆影响则计入。',
     twrRatioSectionNote: '按单位净值 (TWR) 计算：收益和风险都已剔除外部资金进出。',
     tableBasisLegend:
       '分隔线左侧：单位净值 (TWR)，看策略本身表现；右侧：账户资金流 (IRR / $)，看你实际赚了多少。',
@@ -900,7 +903,8 @@ export const dictionaries: Record<Language, Translations> = {
     math_twr: '单位净值 (TWR)',
     math_twr_expl:
       '和基金净值一样，从 1 开始。定投、取款和质押借款只改变份额，不改变净值；价格涨跌、现金利息和贷款利息才改变净值。一旦穿仓，净值会一直保持 0，即使之后入金让余额重新变多。',
-    math_twr_formula: '单位净值_t = 单位净值_(t-1) × (本月资金进出前净资产 / 上月末净资产)',
+    math_twr_formula:
+      '单位净值_t = 单位净值_(t-1) × (净资产_t - F_t) / 净资产_(t-1)，其中 F_t = C_t - W_t（存入减去取出，取出包含借出的贷款本金）',
   },
   'zh-TW': {
     appTitle: 'QQQ 回測工具',
@@ -1048,7 +1052,7 @@ export const dictionaries: Record<Language, Translations> = {
     math_title: '績效指標數學模型',
     math_cagr: '複合年均增長率 (CAGR · TWR)',
     math_cagr_expl:
-      '策略本身的年化漲幅，從首次入金的月份開始，用單位淨值計算。舊版依帳戶餘額計算，會把新投入的本金也當成收益，所以有定投時舊數字偏高。（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      '策略本身的年化漲幅，從首次入金的月份開始，用單位淨值計算。舊版依帳戶餘額計算，會把新投入的本金也當成收益，所以有定投時舊數字偏高。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_cagr_formula: 'CAGR = (期末單位淨值 / 期初單位淨值)^(1/年數) - 1',
     math_irr: '內部收益率 (IRR)',
     math_irr_expl:
@@ -1056,19 +1060,19 @@ export const dictionaries: Record<Language, Translations> = {
     math_irr_formula: 'NPV = Σ (現金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
     math_dd_expl:
-      '在選定週期內，從某個高點到之後低點的最大跌幅。（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      '在選定週期內，從某個高點到之後低點的最大跌幅。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_dd_formula: 'MaxDD = (單位淨值峰值 - 單位淨值谷值) / 單位淨值峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
     math_sharpe_expl:
-      '衡量風險調整後的收益，即每承受一單位波動能換來多少超額回報，依單位淨值的月度漲跌計算。月度波動幾乎為零時（標準差 ≤ 1e-9，例如純現金）記為 0。（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      '衡量風險調整後的收益，即每承受一單位波動能換來多少超額回報，依單位淨值的月度漲跌計算。月度波動幾乎為零時（標準差 ≤ 1e-9，例如純現金）記為 0。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_sharpe_formula: 'Sharpe = (平均回報率 - 無風險利率) / 回報率標準差',
     math_calmar: '卡瑪比率 (TWR)',
     math_calmar_expl:
-      '衡量收益與最大回撤風險的比值。收益和回撤都用單位淨值計算，口徑一致、可以直接比較。（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      '衡量收益與最大回撤風險的比值。收益和回撤都用單位淨值計算，口徑一致、可以直接比較。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_calmar_formula: 'CalmarRatio = CAGR (TWR) / 最大回撤 (TWR)',
     math_pain: '痛苦指數 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
+      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_pain_formula: 'Pain Index = √[ Σ(當日回撤%^2) / 樣本總數 ]',
     done: '完成',
     dataRange: '數據範圍',
@@ -1130,7 +1134,8 @@ export const dictionaries: Record<Language, Translations> = {
     sectionHistoricalReference: '歷史收益參考',
     historicalReferenceNote: '僅供歷史路徑覆盤參考，歷史業績無法預測或代表未來收益。',
     // Unit NAV (TWR) vs account cash flows
-    twrRiskSectionNote: '依單位淨值 (TWR) 計算：定投、提款和借款都不算作盈虧。',
+    twrRiskSectionNote:
+      '依單位淨值 (TWR) 計算：定投、提款和借款本金都不算作盈虧，貸款利息和槓桿影響則計入。',
     twrRatioSectionNote: '依單位淨值 (TWR) 計算：收益和風險都已剔除外部資金進出。',
     tableBasisLegend:
       '分隔線左側：單位淨值 (TWR)，看策略本身表現；右側：帳戶資金流 (IRR / $)，看你實際賺了多少。',
@@ -1153,7 +1158,8 @@ export const dictionaries: Record<Language, Translations> = {
     math_twr: '單位淨值 (TWR)',
     math_twr_expl:
       '和基金淨值一樣，從 1 開始。定投、提款和質押借款只改變份額，不改變淨值；價格漲跌、現金利息和貸款利息才改變淨值。一旦穿倉，淨值會一直保持 0，即使之後入金讓餘額重新變多。',
-    math_twr_formula: '單位淨值_t = 單位淨值_(t-1) × (本月資金進出前淨資產 / 上月末淨資產)',
+    math_twr_formula:
+      '單位淨值_t = 單位淨值_(t-1) × (淨資產_t - F_t) / 淨資產_(t-1)，其中 F_t = C_t - W_t（存入減去取出，取出包含借出的貸款本金）',
   },
 }
 

@@ -28,7 +28,9 @@ Each monthly iteration follows a strict sequence:
 
 #### Risk & Performance Metrics
 
-- **CAGR**: $\text{CAGR} = \left(\frac{V_{end}}{V_{start}}\right)^{\frac{1}{n}} - 1$ (where $n$ is years).
+- **Basis**: CAGR, Sharpe, Calmar, Ulcer Index, drawdown, recovery and worst year use the Unit NAV (time-weighted return). IRR, final balance, LTV and Beta use the account.
+- **Unit NAV**: $NAV_t = NAV_{t-1} \times \frac{E_t - F_t}{E_{t-1}}$, where $F_t$ is deposits minus withdrawals (including loan principal paid out).
+- **CAGR**: $\text{CAGR} = \left(\frac{NAV_{end}}{NAV_{start}}\right)^{\frac{1}{n}} - 1$ (where $n$ is years).
 - **Sharpe Ratio**: $S = \frac{R_a - R_{rf}}{\sigma_a}$ (Annualized Return - Risk Free Rate / Annualized Volatility).
 - **Ulcer Index**: $\text{UI} = \sqrt{\frac{\sum D_i^2}{N}}$ (Quadratic mean of percentage drawdowns $D_i$).
 - **Portfolio Beta**: $\beta_p = \frac{(Val_{qqq} \cdot 1) + (Val_{qld} \cdot 2)}{E}$ (Reflects effective leverage relative to QQQ).

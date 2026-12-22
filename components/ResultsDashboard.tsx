@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
+import { getUnitNavRankable } from '../services/solvencyBanner'
 import { formatUnitNavTick, getCleanAxisConfig } from '../services/chartAxis'
 import { calculateAnnualReturns, computeDrawdownSeries } from '../services/financeMath'
 import { MathModelModal } from './MathModelModal'
@@ -320,28 +321,30 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
   if (!results || results.length === 0) return null
 
+  const unitNavResults = getUnitNavRankable(safeResults)
   const bestBalance = [...safeResults].sort(
     (a, b) => b.metrics.finalBalance - a.metrics.finalBalance,
   )[0]
-  const bestCAGR = [...safeResults].sort((a, b) => b.metrics.cagr - a.metrics.cagr)[0]
+  const bestCAGR = [...unitNavResults].sort((a, b) => b.metrics.cagr - a.metrics.cagr)[0]
   const bestIRR = [...safeResults].sort((a, b) => b.metrics.irr - a.metrics.irr)[0]
-  const bestDrawdown = [...safeResults].sort(
+  const bestDrawdown = [...unitNavResults].sort(
     (a, b) => a.metrics.maxDrawdown - b.metrics.maxDrawdown,
   )[0]
-  const bestSharpe = [...safeResults].sort(
+  const bestSharpe = [...unitNavResults].sort(
     (a, b) => b.metrics.sharpeRatio - a.metrics.sharpeRatio,
   )[0]
-  const bestRecoveryMonths = [...safeResults].sort(
+  const bestRecoveryMonths = [...unitNavResults].sort(
     (a, b) => a.metrics.maxRecoveryMonths - b.metrics.maxRecoveryMonths,
   )[0]
-  const bestPainIndex = [...safeResults].sort(
+  const bestPainIndex = [...unitNavResults].sort(
     (a, b) => a.metrics.painIndex - b.metrics.painIndex,
   )[0]
-  const bestCalmar = [...safeResults].sort(
+  const bestCalmar = [...unitNavResults].sort(
     (a, b) => b.metrics.calmarRatio - a.metrics.calmarRatio,
   )[0]
 
-  const leverageCardHint = leveragedProfiles.length > 0 ? t('leverageTwrCardHint') : undefined
+  const getLeverageCardHint = (winner: SimulationResult): string | undefined =>
+    winner.isLeveraged ? t('leverageTwrCardHint') : undefined
   const growthModeOptions: { mode: GrowthMode; label: string }[] = [
     { mode: 'equity', label: t('growthModeEquity') },
     { mode: 'nav', label: t('growthModeUnitNav') },
@@ -771,7 +774,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <MetricCard
               title={t('bestSharpe')}
               value={bestSharpe.metrics.sharpeRatio.toFixed(2)}
-              subValue={leverageCardHint}
+              subValue={getLeverageCardHint(bestSharpe)}
               icon={<Activity className="w-4 h-4" />}
               winnerName={bestSharpe.strategyName}
               winnerColor={bestSharpe.color}
@@ -779,7 +782,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <MetricCard
               title={t('calmarRatio')}
               value={bestCalmar.metrics.calmarRatio.toFixed(2)}
-              subValue={leverageCardHint}
+              subValue={getLeverageCardHint(bestCalmar)}
               icon={<Scale className="w-4 h-4" />}
               winnerName={bestCalmar.strategyName}
               winnerColor={bestCalmar.color}
@@ -832,6 +835,8 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     type="button"
                     data-testid={`growth-mode-${mode}`}
                     aria-pressed={growthMode === mode}
+                    // The PDF export captures this chart and titles it by view
+                    disabled={isGeneratingReport}
                     onClick={() => setGrowthMode(mode)}
                     className={clsx(
                       'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors duration-150',
@@ -987,7 +992,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <MetricCard
               title={t('bestCagr')}
               value={`${bestCAGR.metrics.cagr.toFixed(2)}%`}
-              subValue={leverageCardHint}
+              subValue={getLeverageCardHint(bestCAGR)}
               icon={<Zap className="w-4 h-4" />}
               winnerName={bestCAGR.strategyName}
               winnerColor={bestCAGR.color}

@@ -5,6 +5,7 @@ import {
   getBankruptcyDescKey,
   getBankruptcyReasonLabelKey,
   getNavWipeoutDate,
+  getUnitNavRankable,
   hasSurvivingNavWipeout,
 } from '../solvencyBanner'
 
@@ -160,6 +161,15 @@ describe('solvencyBanner helpers', () => {
     for (const lang of SUPPORTED_LANGUAGES) {
       expect(Object.keys(dictionaries[lang]).sort(), lang).toEqual(englishKeys)
     }
+  })
+
+  it('keeps wiped-out runs out of best-of rankings, unless nothing else is left', () => {
+    const normal = makeSurvivor([1, 0.9, 1.1])
+    const wiped = makeSurvivor([1, 1, 0])
+
+    expect(getUnitNavRankable([wiped, normal])).toEqual([normal])
+    expect(getUnitNavRankable([wiped])).toEqual([wiped])
+    expect(getUnitNavRankable([])).toEqual([])
   })
 
   it('describes wipeouts neutrally and states the balance is not a recovery', () => {
