@@ -34,12 +34,15 @@ import {
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
-import { getCleanAxisConfig } from '../services/chartAxis'
+import { formatUnitNavTick, getCleanAxisConfig } from '../services/chartAxis'
+import { calculateAnnualReturns, computeDrawdownSeries } from '../services/financeMath'
 import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
 import { SolvencyBanner } from './SolvencyBanner'
+
+type GrowthMode = 'equity' | 'nav'
 
 interface ResultsDashboardProps {
   results: SimulationResult[]
@@ -104,6 +107,9 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   const [showMath, setShowMath] = useState(false)
   const [isGeneratingReport, setIsGeneratingReport] = useState(false)
 
+  // Portfolio Growth Chart: account equity ($) or Unit NAV (TWR)
+  const [growthMode, setGrowthMode] = useState<GrowthMode>('equity')
+
   // Zoom State for Portfolio Growth Chart
   const [zoomState, setZoomState] = useState<{ left: string | null; right: string | null }>({
     left: null,
@@ -160,7 +166,18 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     0,
   )
 
-  const growthConfig = useMemo(() => getCleanAxisConfig(0, dataMaxVal), [dataMaxVal])
+  const dataMaxNav = results.reduce(
+    (max, res) => Math.max(max, ...res.history.map((h) => h.unitNav)),
+    0,
+  )
+
+  const growthConfig = useMemo(
+    () =>
+      growthMode === 'nav'
+        ? getCleanAxisConfig(0, Math.max(1, dataMaxNav))
+        : getCleanAxisConfig(0, dataMaxVal),
+    [growthMode, dataMaxNav, dataMaxVal],
+  )
 
   if (typeof window !== 'undefined') {
     ;(window as unknown as { __CHART_GLOBAL_MAX: number }).__CHART_GLOBAL_MAX = dataMaxVal
@@ -171,13 +188,13 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     return results[0].history.map((_, idx) => {
       const row: Record<string, string | number> = { date: results[0].history[idx].date }
       results.forEach((res) => {
-        const val = res.history[idx]?.totalValue ?? 0
-        row[res.strategyName] = val
+        const state = res.history[idx]
+        row[res.strategyName] = (growthMode === 'nav' ? state?.unitNav : state?.totalValue) ?? 0
       })
       row['_yAnchor'] = growthConfig.maxBound
       return row
     })
-  }, [results, growthConfig])
+  }, [results, growthConfig, growthMode])
 
   const visibleChartData = useMemo(() => {
     return !zoomState.left || !zoomState.right
@@ -205,25 +222,9 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   const annualReturnsData = useMemo(() => {
     const yearMap: Record<string, Record<string, number | string>> = {}
     chartResults.forEach((res) => {
-      const annuals = res.history.reduce(
-        (acc: Record<string, { start: number; end: number }>, h, idx) => {
-          const year = h.date.substring(0, 4)
-          if (!acc[year]) {
-            acc[year] = {
-              start: idx > 0 ? res.history[idx - 1].totalValue : h.totalValue,
-              end: h.totalValue,
-            }
-          } else {
-            acc[year].end = h.totalValue
-          }
-          return acc
-        },
-        {},
-      )
-      Object.entries(annuals).forEach(([year, val]) => {
+      calculateAnnualReturns(res.history).forEach(({ year, return: annualReturn }) => {
         if (!yearMap[year]) yearMap[year] = { year }
-        yearMap[year][res.strategyName] =
-          val.start === 0 ? 0 : ((val.end - val.start) / val.start) * 100
+        yearMap[year][res.strategyName] = annualReturn
       })
     })
     return Object.values(yearMap).sort((a, b) => (a.year as string).localeCompare(b.year as string))
@@ -231,16 +232,26 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
   const drawdownData = useMemo(() => {
     if (!results || results.length === 0 || !results[0]) return []
-    const data = results[0].history.map((h) => ({ date: h.date }))
+    const data: Record<string, string | number>[] = results[0].history.map((h) => ({
+      date: h.date,
+    }))
     results.forEach((res) => {
-      let peak = -Infinity
-      res.history.forEach((h, idx) => {
-        if (h.totalValue > peak) peak = h.totalValue
-        const dd = peak === 0 ? 0 : ((h.totalValue - peak) / peak) * 100
-        ;(data[idx] as Record<string, string | number>)[res.strategyName] = Math.max(-100, dd)
+      computeDrawdownSeries(res.history).forEach((drawdown, idx) => {
+        data[idx][res.strategyName] = drawdown
       })
     })
     return data
+  }, [results])
+
+  const drawdownTicks = useMemo(() => {
+    const deepest = results.reduce(
+      (min, res) => Math.min(min, ...computeDrawdownSeries(res.history)),
+      0,
+    )
+    return getCleanAxisConfig(0, Math.abs(deepest))
+      .ticks.filter((tickVal) => tickVal <= 100)
+      .map((tickVal) => -tickVal)
+      .reverse()
   }, [results])
 
   const leveragedProfiles = useMemo(() => results.filter((r) => r.isLeveraged), [results])
@@ -330,6 +341,12 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     (a, b) => b.metrics.calmarRatio - a.metrics.calmarRatio,
   )[0]
 
+  const leverageCardHint = leveragedProfiles.length > 0 ? t('leverageTwrCardHint') : undefined
+  const growthModeOptions: { mode: GrowthMode; label: string }[] = [
+    { mode: 'equity', label: t('growthModeEquity') },
+    { mode: 'nav', label: t('growthModeUnitNav') },
+  ]
+
   const axisTickStyle = { fontSize: 11, fill: '#64748B' }
   const legendStyle = { fontSize: '12px', paddingTop: '10px' }
 
@@ -385,7 +402,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
       {/* #2 Priority: Risk & Drawdown Resilience Metrics */}
       <section>
-        <SectionHeading title={t('perspective_risk')} />
+        <SectionHeading title={t('perspective_risk')} note={t('twrRiskSectionNote')} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <MetricCard
             title={t('lowestDrawdown')}
@@ -419,9 +436,12 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         id="drawdown-chart"
         className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card"
       >
-        <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900 mb-4">
-          {t('historicalDrawdown')}
-        </h3>
+        <div className="mb-4">
+          <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
+            {t('historicalDrawdown')}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('drawdownBasisSubtitle')}</p>
+        </div>
         <div style={{ height: `${calculateChartHeight(340)}px` }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={drawdownData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
@@ -445,22 +465,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     Math.max(-100, -getCleanAxisConfig(0, Math.abs(dataMin)).maxBound),
                   0,
                 ]}
-                ticks={(() => {
-                  const dataMin = results.reduce((min, res) => {
-                    let peak = -Infinity
-                    const m = res.history.reduce((low, h) => {
-                      if (h.totalValue > peak) peak = h.totalValue
-                      const dd = peak === 0 ? 0 : ((h.totalValue - peak) / peak) * 100
-                      return Math.min(low, Math.max(-100, dd))
-                    }, 0)
-                    return Math.min(min, m)
-                  }, 0)
-                  const config = getCleanAxisConfig(0, Math.abs(dataMin))
-                  return config.ticks
-                    .filter((tickVal) => tickVal <= 100)
-                    .map((tickVal) => -tickVal)
-                    .reverse()
-                })()}
+                ticks={drawdownTicks}
                 interval={0}
               />
               <Tooltip content={<ChartTooltip formatType="percent" />} />
@@ -723,9 +728,14 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
         {/* Worst Year / Annual Returns Distribution */}
         <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card">
-          <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900 mb-4">
-            {t('worstYear')}
-          </h3>
+          <div className="mb-4">
+            <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
+              {t('worstYear')}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              {t('annualReturnsBasisSubtitle')}
+            </p>
+          </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={annualReturnsData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
@@ -756,11 +766,12 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
         {/* Risk-Reward Efficiency Perspective */}
         <section>
-          <SectionHeading title={t('perspective_ratio')} />
+          <SectionHeading title={t('perspective_ratio')} note={t('twrRatioSectionNote')} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <MetricCard
               title={t('bestSharpe')}
               value={bestSharpe.metrics.sharpeRatio.toFixed(2)}
+              subValue={leverageCardHint}
               icon={<Activity className="w-4 h-4" />}
               winnerName={bestSharpe.strategyName}
               winnerColor={bestSharpe.color}
@@ -768,6 +779,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <MetricCard
               title={t('calmarRatio')}
               value={bestCalmar.metrics.calmarRatio.toFixed(2)}
+              subValue={leverageCardHint}
               icon={<Scale className="w-4 h-4" />}
               winnerName={bestCalmar.strategyName}
               winnerColor={bestCalmar.color}
@@ -791,7 +803,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="text-base font-semibold tracking-[-0.015em] text-slate-900">
-                {t('portfolioGrowth')}
+                {growthMode === 'nav' ? t('portfolioGrowthUnitNav') : t('portfolioGrowth')}
               </h3>
               {isSelectionMode && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
@@ -809,6 +821,29 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-xs text-slate-500 hidden md:block mr-1">{t('dragToZoom')}</p>
+              <div
+                role="group"
+                aria-label={t('portfolioGrowth')}
+                className="inline-flex p-0.5 rounded-lg border border-slate-200/90 bg-slate-100/80"
+              >
+                {growthModeOptions.map(({ mode, label }) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-testid={`growth-mode-${mode}`}
+                    aria-pressed={growthMode === mode}
+                    onClick={() => setGrowthMode(mode)}
+                    className={clsx(
+                      'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors duration-150',
+                      growthMode === mode
+                        ? 'bg-white text-slate-900 shadow-subtle'
+                        : 'text-slate-600 hover:text-slate-900',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => setIsSelectionMode(!isSelectionMode)}
@@ -875,13 +910,19 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                   axisLine={false}
                   tickLine={false}
                   width={62}
-                  tickFormatter={formatCompactCurrencyTick}
+                  tickFormatter={(val: number) =>
+                    growthMode === 'nav'
+                      ? formatUnitNavTick(val, currentGrowthConfig.step)
+                      : formatCompactCurrencyTick(val)
+                  }
                   domain={[currentGrowthConfig.minBound, currentGrowthConfig.maxBound]}
                   ticks={currentGrowthConfig.ticks}
                   interval={0}
                   allowDataOverflow={true}
                 />
-                <Tooltip content={<ChartTooltip formatType="currency" />} />
+                <Tooltip
+                  content={<ChartTooltip formatType={growthMode === 'nav' ? 'nav' : 'currency'} />}
+                />
                 <Legend wrapperStyle={legendStyle} />
                 <Line
                   dataKey="_yAnchor"
@@ -929,6 +970,12 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         {/* Historical Absolute Return Metrics (De-emphasized reference) */}
         <section>
           <SectionHeading title={t('perspective_return')} />
+          <p
+            data-testid="cagr-basis-notice"
+            className="mb-3.5 rounded-xl border border-blue-200/80 bg-blue-50/60 px-4 py-3 text-xs sm:text-sm text-slate-700 leading-relaxed"
+          >
+            {t('cagrBasisChangeNotice')}
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <MetricCard
               title={t('bestBalance')}
@@ -940,6 +987,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <MetricCard
               title={t('bestCagr')}
               value={`${bestCAGR.metrics.cagr.toFixed(2)}%`}
+              subValue={leverageCardHint}
               icon={<Zap className="w-4 h-4" />}
               winnerName={bestCAGR.strategyName}
               winnerColor={bestCAGR.color}
