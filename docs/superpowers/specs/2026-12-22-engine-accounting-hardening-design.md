@@ -1,7 +1,7 @@
 # Engine Math & Accounting Hardening Design
 
 **Date**: 2026-12-22  
-**Status**: Approved (Revision 2 — Pending Re-confirmation)  
+**Status**: Approved (Revision 3)  
 **Scope**: Phase 1 — Harden the mathematical, accounting, and risk-solvency engine with explicit ledger flows, strict invariants, and property-based testing (prerequisite for Phase 2: Monte Carlo / Block Bootstrap & Stress Testing).
 
 ---
@@ -75,7 +75,8 @@ An audit of the current codebase uncovered both outright calculation bugs and ac
   - Fixing `startQLDVal` to carry forward prior-December closing value flips `oklrsz25f` (Taiwan 433 `SMART`, 3% rate, `$26,000`/yr = 2.6%, 60% `TOTAL_ASSETS` LTV) from bankrupt to surviving (in `2006-12`, true full-year QLD P&L changes from `-$2,449` loss to `+$2,514` profit, shifting 2009-03 trough LTV from `61.04%` to `59.96%`).
   - **User-decided (Option A)**: Keep the mathematically accurate prior-December `startQLDVal` fix, update `oklrsz25f` to assert survival with a clear comment documenting the corrected historical result, and add a dedicated Taiwan 433 2.7% (`$27,000`/yr) failing benchmark case to maintain bankruptcy regression coverage at the upper solvency boundary.
   - Because fixing `years = (N - 1) / 12` changes historical annualized horizons (`321` snapshots = `320` elapsed months = `26.67` years vs `26.75` years), re-verify and sync any affected historical assertions across the test suite.
-- **Green-every-commit**: Every task commit must pass the full unit test suite (`docker compose run --rm test`).
+- **Green-every-commit**: Every task commit must pass both the full unit test suite (`docker compose run --rm test`) and the lint/format suite (`docker compose run --rm lint`).
+- **`hmky3xsko` benchmark naming**: In `services/__tests__/solvency_scenarios.test.ts`, `hmky3xsko`'s label currently claims final assets exceed `$1,000,000` while its actual final value is below `$1,000,000`; rename it in Task 3 to accurately describe its surviving non-bankrupt outcome.
 - **No regressions**: Full build, unit + property test suite, lint/format check, and Playwright E2E test suite must all pass cleanly.
 
 ---
@@ -178,7 +179,7 @@ If `isBankrupt` was already triggered in an earlier month:
 3. **Cross-Year QLD Profit Baseline (`Smart`, `Flexible 1`, `Flexible 2`)**:
    - Store `endQldVal = newState.shares.QLD * marketData.qldClose` in `strategyMemory` at the end of every month.
    - When `currentYear !== memory.currentYear` (new calendar year): set `memory.startQLDVal = memory.endQldVal ?? (state.shares.QLD * marketData.qldClose)` (exact prior-year-end closing value, capturing January's price move), and reset `memory.yearInflow = 0`.
-   - When selling 1/3 QLD profit in December, cap `actualSellAmount = Math.min(profit / 3, currentQLDVal)` before computing `sharesToSell = actualSellAmount / qldClose` and crediting `actualSellAmount` to Cash (or QQQ in `Flexible 2`), preserving exact dollar-for-dollar conservation in all cases.
+   - When selling 1/3 QLD profit in December, clamp `actualSellAmount = Math.max(0, Math.min(profit / 3, currentQLDVal))` before computing `sharesToSell = actualSellAmount / qldClose` and crediting `actualSellAmount` to Cash (or QQQ in `Flexible 2`), preserving exact dollar-for-dollar conservation in all cases.
 4. **Strategy Conservation Identity**:
    - Because all strategy trades execute at `Close` prices, for every built-in strategy on every month:
      $$\Delta\text{Cash}_{\text{strat}} + \Delta S_{\text{QQQ}} \cdot P_{\text{QQQ,close}} + \Delta S_{\text{QLD}} \cdot P_{\text{QLD,close}} = \text{externalStrategyFlow}$$
@@ -202,8 +203,9 @@ If `isBankrupt` was already triggered in an earlier month:
    - If `!isBankrupt && cashBalance < -1e-6` → trigger Negative Cash bankruptcy (log `'BANKRUPTCY: Negative Cash Balance'`).
    - If `!isBankrupt && (shares.QQQ < -1e-6 || shares.QLD < -1e-6)` → trigger Negative Shares bankruptcy.
    - Clamp any `[-1e-6, 0)` dust on `cashBalance`, `shares.QQQ`, `shares.QLD` to `0`.
-4. **Bankruptcy Liquidation State**:
-   - Upon triggering bankruptcy in month `index`: set `isBankrupt = true`, `bankruptcyDate = dataRow.date`, keep the breaching `ltv` on that month's state (so the LTV chart shows the breach spike), and liquidate all balance-sheet positions to `0` (`shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`).
+4. **Bankruptcy Liquidation State & Reason**:
+   - Extend `SimulationResult` in `types.ts` with `bankruptcyReason: BankruptcyReason | null` where `export type BankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`.
+   - Upon triggering bankruptcy in month `index`: set `isBankrupt = true`, `bankruptcyDate = dataRow.date`, `bankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, keep the breaching `ltv` on that month's state (so the LTV chart shows the breach spike), and liquidate all balance-sheet positions to `0` (`shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`).
    - Log the exact pre-liquidation forensic figures in the `INFO` alert event.
 
 #### Phase 4: Book Valuation (Close Prices)
@@ -235,8 +237,9 @@ When `!isBankrupt`:
 - **`calculateIRRFromCashFlows(cashFlows: number[]): number`**:
   - If `cashFlows.length < 2`, return `0` (never `NaN`).
   - Verify mixed signs exist; otherwise return `0` (or `-100` if outflows exist with zero inflows).
-  - **NPV-residual convergence**: Run damped Newton-Raphson keeping `1 + rate > 1e-6`, accepting convergence strictly when `|NPV(r)| <= 1e-10 * sumAbsCf + 1e-12` (never solely by step size `|dr|`).
-  - **Safe bracketed-bisection fallback**: Scan candidate grid points across `(-0.9999, upper]`, **skipping any grid point where `!Number.isFinite(NPV(x))`** (`NaN` or `±Infinity`), then bisect adjacent opposite-sign brackets until `|NPV(r)| <= 1e-10 * sumAbsCf + 1e-12` (or bracket width `< 1e-12`).
+  - Skip zero cash-flow periods (`cf_t === 0`) when evaluating `NPV(r)`, `dNPV(r)`, and discounted scale `scale(r) = sum(|cf_t| / (1 + r)^t)`.
+  - **NPV-residual convergence (discounted scale)**: Run damped Newton-Raphson keeping `1 + rate > 1e-6`, accepting convergence strictly when `|NPV(r)| <= 1e-10 * scale(r)` (no fixed absolute tolerance, never solely by step size `|dr|`).
+  - **Safe bracketed-bisection fallback**: Scan candidate grid points across `(-0.9999, upper]`, **skipping any grid point where `!Number.isFinite(NPV(x))`** (`NaN` or `±Infinity`), then bisect adjacent opposite-sign brackets until `|NPV(r)| <= 1e-10 * scale(r)` or bracket width `hi - lo <= 1e-15`.
   - Keep legacy `calculateIRR(...)` exported as a thin wrapper building the `totalMonths + 1` regular cash-flow array and delegating to `calculateIRRFromCashFlows`.
 - **Bankruptcy Metrics Contract (including Month-0 Bankruptcy)**:
   - For ANY bankrupt run — including Month-0 (`index = 0`) bankruptcy — report:
@@ -282,12 +285,13 @@ Unified numerical tolerance: `tol(scale) = 1e-9 * Math.max(1, Math.abs(scale)) +
 3. **Balance Sheet Identity** (`BALANCE_SHEET_IDENTITY`):
    - Surviving month `t`: `|totalValue - Math.max(0, Assets_Close(t) - (debtBalance_t + accruedInterest_t))| <= tol(Assets_Close(t))`.
    - Bankrupt month `t`: all position & liability fields and `totalValue` equal `0`.
-4. **Net Worth Bridge Conservation Law** (`NET_WORTH_BRIDGE`):
-   For every consecutive pair of surviving months `(t-1, t)` where equity is non-clamped (`Assets_Close >= Liabilities`):
-   $$E_t - E_{t-1} = \underbrace{S_{\text{QQQ},t-1}\Delta P_{\text{QQQ,close},t} + S_{\text{QLD},t-1}\Delta P_{\text{QLD,close},t}}_{\text{Market P\&L}} + I_{\text{cash},t} - I_{\text{debt},t} + C_t - W_t$$
-   Must hold within `tol(scale)` where `scale = Math.max(1, E_{t-1}, E_t, Assets_Close(t), |MarketPnL|, |C_t|, |W_t|)` across all 5 strategies, all 3 interest modes, and both LTV bases.
+4. **Month-0 Initial Equity & Net Worth Bridge Conservation Law** (`NET_WORTH_BRIDGE`):
+   - **Month 0 (`t = 0`, surviving)**: Verify initial equity `|E_0 - Math.max(0, initialCapital - W_0)| <= tol(Math.max(1, initialCapital, W_0))`.
+   - **Subsequent surviving months (`t >= 1`)**: For every consecutive pair of surviving months `(t-1, t)` where equity is non-clamped (`Assets_Close >= Liabilities`):
+     $$E_t - E_{t-1} = \underbrace{S_{\text{QQQ},t-1}\Delta P_{\text{QQQ,close},t} + S_{\text{QLD},t-1}\Delta P_{\text{QLD,close},t}}_{\text{Market P\&L}} + I_{\text{cash},t} - I_{\text{debt},t} + C_t - W_t$$
+     Must hold within `tol(scale)` where `scale = Math.max(1, E_{t-1}, E_t, Assets_Close(t), |MarketPnL|, |C_t|, |W_t|)` across all 5 strategies, all 3 interest modes, and both LTV bases.
 5. **LTV Solvency Invariant** (`LTV_SOLVENCY`): Every surviving leveraged month has `ltv(effectiveLow) <= maxLtv + tol(maxLtv)` and `|recomputedLtv - state.ltv| <= tol(recomputedLtv)`; LTV-triggered bankruptcy month has `state.ltv > maxLtv`.
-6. **Bankruptcy Absorption** (`BANKRUPTCY_ABSORPTION`): Once bankrupt at `t*`, `bankruptcyDate === marketData[t*].date`, `metrics.maxDrawdown === 100`, `metrics.cagr === -100`, `metrics.irr === -100`, `metrics.calmarRatio === -100`, and every month `t > t*` remains liquidated at zero with `ltv === 0`.
+6. **Bankruptcy Absorption** (`BANKRUPTCY_ABSORPTION`): Once bankrupt at `t*`, `bankruptcyDate === marketData[t*].date`, `bankruptcyReason` is non-null (`'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, and `null` when surviving), `metrics.maxDrawdown === 100`, `metrics.cagr === -100`, `metrics.irr === -100`, `metrics.calmarRatio === -100`, and every month `t > t*` remains liquidated at zero with `ltv === 0`.
 7. **Input Immutability**: Deep snapshot equality of `marketData` and `config` before/after `runBacktest`, and of `state` before/after any strategy function.
 8. **Fast-Mode Parity**: Bit-identical numeric equality between `recordEvents: true` and `recordEvents: false`.
 
@@ -304,13 +308,13 @@ Create `services/__tests__/invariants.property.test.ts` powered by `fast-check`:
   - Raising `leverage.interestRate` under `FIXED` withdrawals and **`CAPITALIZED` / `MATURITY`** interest modes (all 5 strategies) never decreases total liability on surviving runs and never turns a bankrupt run into a surviving run. _(Designer call: scoped to `CAPITALIZED` and `MATURITY` because under `MONTHLY` mode, deducting cash interest can cross `FLEXIBLE_1`/`FLEXIBLE_2`'s discontinuous `cashBalance < targetCash` threshold or reduce cash available for `SMART` dip-buying, legitimately altering holdings and making LTV path-dependent.)_
 - Verify **Analytical Closed-Form & IRR Properties**:
   - `NO_REBALANCE` with 0% cash yield, 0 contribution, no leverage matches analytical formula `initialCapital * (w_qqq * P_qqq,T/P_qqq,0 + w_qld * P_qld,T/P_qld,0 + w_cash)` within `tol(expected)`.
-  - Surviving runs with zero interim cash flows (`N >= 2`) satisfy `|IRR - CAGR| <= 1e-6` (percentage points, tolerance assertion).
-  - Surviving runs where IRR is well-defined satisfy `|NPV(cashFlows, monthlyRate)| <= 1e-9 * Math.max(1, sumAbsCf) + 1e-9`.
+  - Surviving runs with zero interim cash flows (`N >= 2`) satisfy `|IRR - CAGR| <= 1e-6 * Math.max(1, Math.abs(CAGR))` (relative tolerance assertion).
+  - Surviving runs where IRR is well-defined satisfy `|NPV(cashFlows, monthlyRate)| <= 1e-9 * scale(monthlyRate)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t` (no fixed absolute tolerance).
 
 ---
 
 ## 6. What's Left to the Builder
 
 - Exact formatting of forensic details inside the bankruptcy `INFO` alert event string (while preserving existing substring contracts such as `'BANKRUPTCY: Negative Cash Balance'` and `'MARGIN CALL / LIQUIDATION'`).
-- Fixing the existing `simulationEngine.test.ts` test fixtures that mistakenly configured `maxLtv: 10` (10% instead of 100%) on non-bankruptcy borrowing/interest tests, and verifying/updating any historical-value test assertions affected by Close valuation and `N - 1` elapsed months.
+- Fixing the existing `simulationEngine.test.ts` test fixtures that mistakenly configured `maxLtv: 10` (7 occurrences, plus `createBaseConfig`'s `maxLtv: 1, // 100%`) on non-bankruptcy borrowing/interest tests, and verifying/updating any historical-value test assertions affected by Close valuation and `N - 1` elapsed months.
 - Choosing `fast-check` run counts (`numRuns`) so the Vitest suite remains thorough yet finishes quickly inside Docker CI.
