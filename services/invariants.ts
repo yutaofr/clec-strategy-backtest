@@ -8,6 +8,8 @@ import {
 
 export const INVARIANT_REL_TOL = 1e-9
 export const INVARIANT_ABS_TOL = 1e-9
+// Mirrors engine zero-clamping threshold locally to keep auditor independent of accounting.ts
+const DUST_EPSILON = 1e-6
 
 export interface InvariantViolation {
   code: string
@@ -15,17 +17,29 @@ export interface InvariantViolation {
   message: string
 }
 
+const isWithinInvariantTolWithDust = (
+  actual: number,
+  expected: number,
+  scale: number = 1,
+  extraTol: number = 0,
+): boolean => {
+  if (
+    !Number.isFinite(actual) ||
+    !Number.isFinite(expected) ||
+    !Number.isFinite(scale) ||
+    !Number.isFinite(extraTol)
+  ) {
+    return false
+  }
+  const threshold = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL + extraTol
+  return Math.abs(actual - expected) <= threshold
+}
+
 export const isWithinInvariantTol = (
   actual: number,
   expected: number,
   scale: number = 1,
-): boolean => {
-  if (!Number.isFinite(actual) || !Number.isFinite(expected) || !Number.isFinite(scale)) {
-    return false
-  }
-  const threshold = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL
-  return Math.abs(actual - expected) <= threshold
-}
+): boolean => isWithinInvariantTolWithDust(actual, expected, scale, 0)
 
 const VALID_BANKRUPTCY_REASONS: ReadonlySet<BankruptcyReason> = new Set([
   'LTV_EXCEEDED',
@@ -307,6 +321,7 @@ export const auditSimulationResult = (
       ['accruedInterest', state.accruedInterest],
       ['totalValue', state.totalValue],
       ['ltv', state.ltv],
+      ['beta', state.beta],
     ]
     for (const [field, value] of nonNegativeChecks) {
       if (value < 0) {
@@ -371,8 +386,9 @@ export const auditSimulationResult = (
     }
 
     // 5. Balance sheet identity
-    const totalAssets =
-      state.shares.QQQ * row.qqqClose + state.shares.QLD * row.qldClose + state.cashBalance
+    const qqqValClose = state.shares.QQQ * row.qqqClose
+    const qldValClose = state.shares.QLD * row.qldClose
+    const totalAssets = qqqValClose + qldValClose + state.cashBalance
     const totalLiabilities = state.debtBalance + state.accruedInterest
     const bsEquity = Math.max(0, totalAssets - totalLiabilities)
     const bsScale = Math.max(
@@ -389,6 +405,29 @@ export const auditSimulationResult = (
         message: `totalValue (${state.totalValue}) !== max(0, assets ${totalAssets} - liabilities ${totalLiabilities}) at month ${t}`,
       })
     }
+
+    // 5b. Beta recomputation check
+    const expectedBeta =
+      state.totalValue > 0 ? (qqqValClose * 1 + qldValClose * 2) / state.totalValue : 0
+    if (
+      !isWithinInvariantTol(
+        state.beta,
+        expectedBeta,
+        Math.max(1, Math.abs(expectedBeta), Math.abs(state.beta)),
+      )
+    ) {
+      violations.push({
+        code: 'BETA_MISMATCH',
+        monthIndex: t,
+        message: `beta (${state.beta}) !== expected (${expectedBeta}) at month ${t}`,
+      })
+    }
+
+    // Allow zero-clamping dust bound only for balances that were clamped to 0
+    const dustTol =
+      (state.cashBalance === 0 ? DUST_EPSILON : 0) +
+      (state.shares.QQQ === 0 ? DUST_EPSILON * row.qqqClose : 0) +
+      (state.shares.QLD === 0 ? DUST_EPSILON * row.qldClose : 0)
 
     // 6. Net worth & liability bridge
     const borrowAmount = computeBorrowAmount(state, row, t, config)
@@ -413,14 +452,14 @@ export const auditSimulationResult = (
           message: `Month-0 accruedInterest (${state.accruedInterest}) !== 0`,
         })
       }
-      if (!isWithinInvariantTol(state.debtBalance, expectedDebt0, bridgeScale0)) {
+      if (!isWithinInvariantTolWithDust(state.debtBalance, expectedDebt0, bridgeScale0, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
           message: `Month-0 debtBalance (${state.debtBalance}) !== expected borrow (${expectedDebt0})`,
         })
       }
-      if (!isWithinInvariantTol(state.totalValue, expectedEquity0, bridgeScale0)) {
+      if (!isWithinInvariantTolWithDust(state.totalValue, expectedEquity0, bridgeScale0, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
@@ -490,14 +529,14 @@ export const auditSimulationResult = (
           message: `accruedInterest (${state.accruedInterest}) !== expected (${expectedAccrued}) at month ${t}`,
         })
       }
-      if (!isWithinInvariantTol(state.debtBalance, expectedDebt, bridgeScale)) {
+      if (!isWithinInvariantTolWithDust(state.debtBalance, expectedDebt, bridgeScale, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
           message: `debtBalance (${state.debtBalance}) !== expected (${expectedDebt}) at month ${t}`,
         })
       }
-      if (!isWithinInvariantTol(state.totalValue, expectedEquity, bridgeScale)) {
+      if (!isWithinInvariantTolWithDust(state.totalValue, expectedEquity, bridgeScale, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
