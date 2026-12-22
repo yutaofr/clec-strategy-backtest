@@ -10,6 +10,7 @@ import {
 } from '../types'
 import {
   ACCOUNTING_EPSILON,
+  INITIAL_UNIT_NAV,
   clampPledgeRatio,
   getEffectiveLowPrices,
   getExternalStrategyFlow,
@@ -72,6 +73,8 @@ export const runBacktest = (
     debtBalance: 0,
     accruedInterest: 0, // Track unpaid simple interest (MATURITY mode)
     totalValue: 0,
+    unitNav: INITIAL_UNIT_NAV,
+    units: 0,
     strategyMemory: {},
     ltv: 0,
     beta: 0,
@@ -110,6 +113,8 @@ export const runBacktest = (
         debtBalance: 0,
         accruedInterest: 0,
         totalValue: 0,
+        unitNav: 0,
+        units: 0,
         strategyMemory: { ...currentState.strategyMemory },
         ltv: 0,
         beta: 0,
@@ -374,6 +379,8 @@ export const runBacktest = (
       currentState.debtBalance = 0
       currentState.accruedInterest = 0
       currentState.totalValue = 0
+      currentState.unitNav = 0
+      currentState.units = 0
       currentState.beta = 0
     } else {
       const qqqValClose = currentState.shares.QQQ * dataRow.qqqClose
@@ -421,9 +428,9 @@ export const runBacktest = (
     : elapsedMonths === 0
       ? 0
       : calculateIRRFromCashFlows(investorCashFlows)
-  const mdd = isBankrupt ? 100 : calculateMaxDrawdown(history)
+  const mdd = isBankrupt ? 100 : calculateMaxDrawdown(history, 'totalValue')
   const calmarRatio = isBankrupt ? -100 : mdd > 0 ? irr / mdd : 0
-  const rawSharpe = calculateSharpeRatio(history, config.cashYieldAnnual)
+  const rawSharpe = calculateSharpeRatio(history, config.cashYieldAnnual, 'totalValue')
   const sharpeRatio = Number.isFinite(rawSharpe) ? rawSharpe : 0
 
   const metrics = {
@@ -433,11 +440,11 @@ export const runBacktest = (
     sharpeRatio,
     irr,
     realFinalBalance: calculateRealValue(finalState.totalValue, inflationRate, years),
-    maxRecoveryMonths: calculateMaxRecoveryTime(history),
+    maxRecoveryMonths: calculateMaxRecoveryTime(history, 'totalValue'),
     worstYearReturn: isFirstMonthBankruptcy
       ? -100
-      : Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0),
-    painIndex: isFirstMonthBankruptcy ? 100 : calculateUlcerIndex(history),
+      : Math.min(...calculateAnnualReturns(history, 'totalValue').map((r) => r.return), 0),
+    painIndex: isFirstMonthBankruptcy ? 100 : calculateUlcerIndex(history, 'totalValue'),
     calmarRatio,
     inflationRate,
   }
