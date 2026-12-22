@@ -308,7 +308,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     })
     try {
       const { generateProfessionalReport } = await import('../services/reportService')
-      await generateProfessionalReport(results)
+      await generateProfessionalReport(results, { growthMode })
       trackEvent('pdf_export_completed', { profileCount: results.length })
     } catch (err) {
       trackEvent('pdf_export_failed', { profileCount: results.length })
