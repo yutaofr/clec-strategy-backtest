@@ -74,8 +74,11 @@ const arbMarketData = (minLen = 1, maxLen = 36): fc.Arbitrary<MarketDataRow[]> =
 const arbConfig = (): fc.Arbitrary<AssetConfig> =>
   fc.record({
     initialCapital: fc.oneof(
-      fc.constant(0),
-      fc.double({ min: 100, max: 200000, noNaN: true, noDefaultInfinity: true }),
+      { weight: 1, arbitrary: fc.constant(0) },
+      {
+        weight: 6,
+        arbitrary: fc.double({ min: 100, max: 200000, noNaN: true, noDefaultInfinity: true }),
+      },
     ),
     contributionAmount: fc.oneof(
       fc.constant(0),
@@ -257,15 +260,18 @@ describe('invariants property-based tests (fast-check)', () => {
   })
 
   it('satisfies low-price stress monotonicity across all strategies', () => {
+    let nonZeroLtvRuns = 0
     fc.assert(
       fc.property(
         fc.constantFrom(...ALL_STRATEGIES),
         arbMarketData(2, 24),
         arbConfig(),
+        fc.double({ min: 1000, max: 200000, noNaN: true, noDefaultInfinity: true }),
         fc.double({ min: 0.2, max: 1.0, noNaN: true, noDefaultInfinity: true }),
-        (strategyType, marketData, baseConfig, stressMultiplier) => {
+        (strategyType, marketData, baseConfig, positiveInitialCapital, stressMultiplier) => {
           const config: AssetConfig = {
             ...baseConfig,
+            initialCapital: positiveInitialCapital,
             contributionAmount: Math.max(0, baseConfig.contributionAmount),
             leverage: {
               ...baseConfig.leverage,
@@ -298,6 +304,9 @@ describe('invariants property-based tests (fast-check)', () => {
           // When stressed run survives, normal run also survives and stressed LTV >= normal LTV
           if (!stressed.isBankrupt) {
             expect(normal.isBankrupt).toBe(false)
+            if (stressed.history.some((s) => s.ltv > 0)) {
+              nonZeroLtvRuns++
+            }
             for (let t = 0; t < normal.history.length; t++) {
               expect(stressed.history[t].ltv).toBeGreaterThanOrEqual(
                 normal.history[t].ltv - INVARIANT_ABS_TOL,
@@ -308,6 +317,7 @@ describe('invariants property-based tests (fast-check)', () => {
       ),
       { numRuns: 100 },
     )
+    expect(nonZeroLtvRuns).toBeGreaterThan(0)
   })
 
   it('satisfies interest-rate monotonicity under FIXED withdrawals for CAPITALIZED and MATURITY modes', () => {
@@ -474,7 +484,8 @@ describe('invariants property-based tests (fast-check)', () => {
       { numRuns: 80 },
     )
 
-    // 2. Mixed-sign surviving investor cashflows
+    // 2. Mixed-sign surviving investor cashflows (both PERCENT and FIXED withdrawals)
+    let rootFoundHits = 0
     fc.assert(
       fc.property(
         fc.constantFrom(...ALL_STRATEGIES),
@@ -484,7 +495,8 @@ describe('invariants property-based tests (fast-check)', () => {
         fc.constantFrom(1, 3, 12),
         fc.integer({ min: 1, max: 12 }),
         fc.boolean(),
-        fc.double({ min: 0, max: 15, noNaN: true, noDefaultInfinity: true }),
+        fc.constantFrom<'PERCENT' | 'FIXED'>('PERCENT', 'FIXED'),
+        fc.double({ min: 0, max: 2000, noNaN: true, noDefaultInfinity: true }),
         (
           strategyType,
           marketData,
@@ -493,8 +505,11 @@ describe('invariants property-based tests (fast-check)', () => {
           contributionIntervalMonths,
           yearlyContributionMonth,
           leverageEnabled,
-          withdrawPct,
+          withdrawType,
+          rawWithdrawValue,
         ) => {
+          const withdrawValue =
+            withdrawType === 'PERCENT' ? rawWithdrawValue % 15 : rawWithdrawValue
           const config: AssetConfig = {
             initialCapital,
             contributionAmount,
@@ -512,8 +527,8 @@ describe('invariants property-based tests (fast-check)', () => {
               qldPledgeRatio: 0.2,
               cashPledgeRatio: 0.95,
               maxLtv: 120,
-              withdrawType: 'PERCENT',
-              withdrawValue: withdrawPct,
+              withdrawType,
+              withdrawValue,
               inflationRate: 2,
               interestType: 'CAPITALIZED',
               ltvBasis: 'TOTAL_ASSETS',
@@ -550,6 +565,7 @@ describe('invariants property-based tests (fast-check)', () => {
           if (!hasRootOnGrid && sawFinite && allFiniteNeg) {
             expect(res.metrics.irr).toBe(-100)
           } else if (hasRootOnGrid) {
+            rootFoundHits++
             const monthlyRate = Math.pow(1 + res.metrics.irr / 100, 1 / 12) - 1
             const { npv, scale } = evalNpvAndScale(cashFlows, monthlyRate)
             expect(Number.isFinite(npv)).toBe(true)
@@ -561,6 +577,105 @@ describe('invariants property-based tests (fast-check)', () => {
       ),
       { numRuns: 150 },
     )
+    expect(rootFoundHits).toBeGreaterThan(0)
+
+    // 3. Dedicated all-negative finite NPV branch (mixed-sign surviving cash flows => irr === -100)
+    // Schedule: Dec (t=0, -initialCapital + FIXED borrow < 0), Jan (t=1, +FIXED borrow > 0),
+    // Feb (t=2, finalEquity - large yearly DCA = crashedAssets - totalDebt < 0), with cf_1^2 < 4*cf_0*cf_2
+    let allFiniteNegHits = 0
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...ALL_STRATEGIES),
+        fc.double({ min: 5000, max: 30000, noNaN: true, noDefaultInfinity: true }),
+        fc.double({ min: 0.55, max: 0.8, noNaN: true, noDefaultInfinity: true }),
+        fc.double({ min: 0.25, max: 0.45, noNaN: true, noDefaultInfinity: true }),
+        fc.double({ min: 0.2, max: 0.45, noNaN: true, noDefaultInfinity: true }),
+        (strategyType, initialCapital, borrowFrac, qqqCrash, qldCrash) => {
+          const marketData: MarketDataRow[] = [
+            { date: '2020-12-01', qqqClose: 100, qqqLow: 95, qldClose: 100, qldLow: 95 },
+            {
+              date: '2021-01-01',
+              qqqClose: 100 * qqqCrash,
+              qqqLow: 95 * qqqCrash,
+              qldClose: 100 * qldCrash,
+              qldLow: 95 * qldCrash,
+            },
+            {
+              date: '2021-02-01',
+              qqqClose: 100 * qqqCrash * 0.9,
+              qqqLow: 95 * qqqCrash * 0.9,
+              qldClose: 100 * qldCrash * 0.9,
+              qldLow: 95 * qldCrash * 0.9,
+            },
+          ]
+          const config: AssetConfig = {
+            initialCapital,
+            contributionAmount: initialCapital * 2,
+            contributionIntervalMonths: 12,
+            yearlyContributionMonth: 2,
+            qqqWeight: 60,
+            qldWeight: 40,
+            contributionQqqWeight: 60,
+            contributionQldWeight: 40,
+            cashYieldAnnual: 0,
+            leverage: {
+              enabled: true,
+              interestRate: 6,
+              qqqPledgeRatio: 0.7,
+              qldPledgeRatio: 0.2,
+              cashPledgeRatio: 0.95,
+              maxLtv: 500,
+              withdrawType: 'FIXED',
+              withdrawValue: initialCapital * borrowFrac,
+              inflationRate: 0,
+              interestType: 'CAPITALIZED',
+              ltvBasis: 'TOTAL_ASSETS',
+            },
+          }
+          const res = runBacktest(
+            marketData,
+            getStrategyByType(strategyType),
+            config,
+            'AllFiniteNegIRR',
+          )
+          if (res.isBankrupt) return
+          expect(auditSimulationResult(marketData, config, res)).toEqual([])
+
+          const cashFlows = buildIndependentCashFlows(marketData, config, res.history)
+          expect(cashFlows.some((cf) => cf > 0)).toBe(true)
+          expect(cashFlows.some((cf) => cf < 0)).toBe(true)
+
+          let sawFinite = false
+          let allFiniteNeg = true
+          let hasRootOnGrid = false
+          let prevSign = 0
+          for (const candidate of IRR_SCAN_GRID) {
+            const { npv, scale } = evalNpvAndScale(cashFlows, candidate)
+            if (!Number.isFinite(npv) || !Number.isFinite(scale) || scale <= 0) continue
+            sawFinite = true
+            if (npv >= 0) allFiniteNeg = false
+            if (Math.abs(npv) <= 1e-10 * scale) hasRootOnGrid = true
+            const sign = Math.sign(npv)
+            if (prevSign !== 0 && sign !== 0 && sign !== prevSign) hasRootOnGrid = true
+            prevSign = sign
+          }
+
+          if (!hasRootOnGrid && sawFinite && allFiniteNeg) {
+            allFiniteNegHits++
+            expect(res.metrics.irr).toBe(-100)
+          } else if (hasRootOnGrid) {
+            const monthlyRate = Math.pow(1 + res.metrics.irr / 100, 1 / 12) - 1
+            const { npv, scale } = evalNpvAndScale(cashFlows, monthlyRate)
+            expect(Number.isFinite(npv)).toBe(true)
+            expect(Number.isFinite(scale)).toBe(true)
+            expect(scale).toBeGreaterThan(0)
+            expect(Math.abs(npv)).toBeLessThanOrEqual(1e-9 * scale)
+          }
+        },
+      ),
+      { numRuns: 50 },
+    )
+    expect(allFiniteNegHits).toBeGreaterThan(0)
   })
 
   it('audits the full real historical MARKET_DATA across all 5 strategies (leveraged and unleveraged)', () => {
