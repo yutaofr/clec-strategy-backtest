@@ -305,5 +305,27 @@ describe('financeMath', () => {
       const { npv, scale } = evalNpvAndScale(cashFlows, irr)
       expect(Math.abs(npv)).toBeLessThanOrEqual(1e-9 * scale)
     })
+
+    it('returns -100 for mixed-sign 62-month series with only negative finite NPVs', () => {
+      const cashFlows = Array<number>(62).fill(-200)
+      cashFlows[0] = -9700
+      for (const t of [12, 24, 36, 48, 60]) {
+        cashFlows[t] += 300 // +100 net
+      }
+      cashFlows[61] += 100 // -100 net
+
+      expect(calculateIRRFromCashFlows(cashFlows)).toBe(-100)
+    })
+
+    it('returns 0 for mixed-sign negated 62-month series with only positive finite NPVs', () => {
+      const cashFlows = Array<number>(62).fill(200)
+      cashFlows[0] = 9700
+      for (const t of [12, 24, 36, 48, 60]) {
+        cashFlows[t] -= 300 // -100 net
+      }
+      cashFlows[61] -= 100 // +100 net
+
+      expect(calculateIRRFromCashFlows(cashFlows)).toBe(0)
+    })
   })
 })

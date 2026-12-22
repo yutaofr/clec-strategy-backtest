@@ -218,11 +218,17 @@ export const calculateIRRFromCashFlows = (cashFlows: number[]): number => {
   // Phase 2: NaN/Infinity-safe bracketed-bisection fallback
   let prevRate: number | null = null
   let prevNpv: number | null = null
+  let sawFiniteNpv = false
+  let allFiniteNpvNegative = true
 
   for (const candidate of IRR_SCAN_GRID) {
     const { npv, scale } = evaluate(candidate)
     if (!Number.isFinite(npv) || !Number.isFinite(scale) || scale <= 0) {
       continue
+    }
+    sawFiniteNpv = true
+    if (npv >= 0) {
+      allFiniteNpvNegative = false
     }
     if (isNpvConverged(npv, scale)) {
       return annualizeMonthlyRate(candidate)
@@ -235,6 +241,9 @@ export const calculateIRRFromCashFlows = (cashFlows: number[]): number => {
 
       for (let iter = 0; iter < IRR_MAX_BISECTION_ITERS; iter++) {
         const mid = lo + (hi - lo) / 2
+        if (mid === lo || mid === hi) {
+          return annualizeMonthlyRate(mid)
+        }
         const midEval = evaluate(mid)
         if (!Number.isFinite(midEval.npv) || !Number.isFinite(midEval.scale)) {
           break
@@ -257,7 +266,7 @@ export const calculateIRRFromCashFlows = (cashFlows: number[]): number => {
     prevNpv = npv
   }
 
-  return 0
+  return sawFiniteNpv && allFiniteNpvNegative ? -100 : 0
 }
 
 /**

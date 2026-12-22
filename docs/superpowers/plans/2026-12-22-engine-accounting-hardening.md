@@ -137,6 +137,7 @@ Append tests covering:
   - Positive interim inflows (leveraged living-expense withdrawals): `[-1000, +100 at t=12, +100 + 1000 at t=24]` solves to exact `10%` annual IRR with `|NPV(r)| <= 1e-9 * scale(r)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t`.
   - Zero initial capital + positive monthly DCA (`[0, -100, ..., -100, +1200]`) solves a finite root with `|NPV(r)| <= 1e-9 * scale(r)` _(Review Focus #1)_.
   - **Regression test (initial capital 0 + yearly December DCA + terminal loss)**: 36 monthly rows (`2020-01` .. `2022-12`) with `cf[0] = 0`, yearly December deposits `-1000` at `t = 11, 23, 35`, and terminal equity `+2400` merged at `t = 35` (`cf[35] = -1000 + 2400 = +1400`) — asserts `IRR < 0`, `|NPV(r)| <= 1e-9 * scale(r)`, and matches an independent bisection reference calculation within `1e-7`.
+  - **Regression test (mixed-sign unsolvable loss returning `-100`)**: 62 monthly rows (`t = 0..61`) with `cf[0] = -9700`, monthly `-200` DCA (`t = 1..61`), `+300` borrowing merged at `t = 12, 24, 36, 48, 60` (`cf[t] = +100`), and terminal equity `+100` merged at `t = 61` (`cf[61] = -100`) — asserts `IRR === -100` (all finite scanned NPVs strictly negative).
   - All-negative cashflows return `-100`; all-zero / all-positive cashflows return `0`.
   - Long-horizon extreme loss (`[-1000, 0 (×299), 0.01]`, length 301 — where `1 / (1 - 0.9999)^300` overflows to `Infinity` during bracket scan) skips non-finite points and still converges to a finite IRR with `|NPV(r)| <= 1e-9 * scale(r)`.
 - `calculateSharpeRatio`: returns finite number (`0` or valid ratio, no `NaN`) when `history` transitions to `0 -> 0` after bankruptcy, and returns `0` for `initialCapital = 0` leading zeros.
@@ -164,7 +165,8 @@ Key algorithm details for `calculateIRRFromCashFlows(cashFlows: number[]): numbe
   - Build a dense log-spaced / piecewise scan grid over `(-0.9999, 1000]`.
   - At each candidate `x`, evaluate `{ npv, scale }`; **skip any `x` where `!Number.isFinite(npv) || !Number.isFinite(scale)`** (`NaN` or `±Infinity`).
   - If `Math.abs(npv) <= 1e-10 * scale`, accept `x` directly.
-  - For the first adjacent finite pair `(lo, hi)` with opposite signs of `npv`, bisect up to 150 iterations until `Math.abs(npv) <= 1e-10 * scale` or `hi - lo <= 1e-15`.
+  - For the first adjacent finite pair `(lo, hi)` with opposite signs of `npv`, bisect up to 150 iterations until `Math.abs(npv) <= 1e-10 * scale`, `hi - lo <= 1e-15`, or `mid === lo || mid === hi`.
+  - If the scan completes without finding a root: if at least one finite `npv` was observed and every finite `npv < 0`, return `-100`; otherwise return `0`.
 - Annualize `(Math.pow(1 + rate, 12) - 1) * 100`; guard with `Number.isFinite`.
 - Update `calculateIRR` to build the length `totalMonths + 1` cashflow array (matching existing signature & indexing) and return `calculateIRRFromCashFlows(cf)`.
 - Harden `calculateCAGR`, `calculateMaxDrawdown`, `calculateSharpeRatio` (skip `prev <= 0` transitions; require `returns.length >= 2` and `stdDevMonthly > 0`), `calculateRealValue`, `calculateAnnualReturns`, `calculateUlcerIndex`.
@@ -431,7 +433,7 @@ Expected: FAIL (cannot resolve `../invariants`).
    - **Low-price stress monotonicity**: lowering `qqqLow`/`qldLow` while holding `Close` fixed never decreases `ltv` on surviving runs and never turns bankruptcy into survival.
    - **Interest-rate monotonicity**: under `FIXED` withdrawals and `CAPITALIZED` / `MATURITY` modes (all 5 strategies), raising `interestRate` never decreases `debtBalance + accruedInterest` on surviving runs and never turns bankruptcy into survival.
    - **Closed-form `NO_REBALANCE` analytical check**: with `cashYieldAnnual = 0`, `contributionAmount = 0`, `leverage.enabled = false`, `finalBalance` matches `initialCapital * (w_qqq * P_qqq,T / P_qqq,0 + w_qld * P_qld,T / P_qld,0 + w_cash)` within `1e-9 * Math.max(1, expected) + 1e-9`.
-   - **IRR analytical checks**: surviving runs with zero interim cashflows (`N >= 2`) satisfy `Math.abs(irr - cagr) <= 1e-6 * Math.max(1, Math.abs(cagr))` (relative tolerance assertion, never `===`); surviving runs with mixed-sign investor cashflows satisfy `|NPV(cashFlows, monthlyRate)| <= 1e-9 * scale(monthlyRate)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t` (no fixed absolute tolerance).
+   - **IRR analytical checks**: surviving runs with zero interim cashflows (`N >= 2`) satisfy `Math.abs(irr - cagr) <= 1e-6 * Math.max(1, Math.abs(cagr))` (relative tolerance assertion, never `===`); for surviving runs with mixed-sign investor cashflows, apply `|NPV(cashFlows, monthlyRate)| <= 1e-9 * scale(monthlyRate)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t` only when a root exists, and assert `irr === -100` when no root exists and every finite scanned `NPV < 0`.
    - **Full real historical dataset audit**: run all 5 strategies × both leveraged and unleveraged configs on full `MARKET_DATA` (`2000-03` to `2026-11`) and assert `auditSimulationResult(...)` returns `[]`.
 
 - [ ] **Step 5: Run invariant & property tests, then full Docker verification (lint + test + build + E2E)**

@@ -239,7 +239,7 @@ When `!isBankrupt`:
   - Verify mixed signs exist; otherwise return `0` (or `-100` if outflows exist with zero inflows).
   - Skip zero cash-flow periods (`cf_t === 0`) when evaluating `NPV(r)`, `dNPV(r)`, and discounted scale `scale(r) = sum(|cf_t| / (1 + r)^t)`.
   - **NPV-residual convergence (discounted scale)**: Run damped Newton-Raphson keeping `1 + rate > 1e-6`, accepting convergence strictly when `|NPV(r)| <= 1e-10 * scale(r)` (no fixed absolute tolerance, never solely by step size `|dr|`).
-  - **Safe bracketed-bisection fallback**: Scan candidate grid points across `(-0.9999, upper]`, **skipping any grid point where `!Number.isFinite(NPV(x))`** (`NaN` or `±Infinity`), then bisect adjacent opposite-sign brackets until `|NPV(r)| <= 1e-10 * scale(r)` or bracket width `hi - lo <= 1e-15`.
+  - **Safe bracketed-bisection fallback**: Scan candidate grid points across `(-0.9999, upper]`, **skipping any grid point where `!Number.isFinite(NPV(x))`** (`NaN` or `±Infinity`), then bisect adjacent opposite-sign brackets until `|NPV(r)| <= 1e-10 * scale(r)`, bracket width `hi - lo <= 1e-15`, or floating-point midpoint saturation (`mid === lo || mid === hi`). If the full scan finds no root and every finite scanned `NPV(x)` is strictly negative (`< 0`), return `-100`; for all other unsolvable cases, return `0`.
   - Keep legacy `calculateIRR(...)` exported as a thin wrapper building the `totalMonths + 1` regular cash-flow array and delegating to `calculateIRRFromCashFlows`.
 - **Bankruptcy Metrics Contract (including Month-0 Bankruptcy)**:
   - For ANY bankrupt run — including Month-0 (`index = 0`) bankruptcy — report:
@@ -309,7 +309,7 @@ Create `services/__tests__/invariants.property.test.ts` powered by `fast-check`:
 - Verify **Analytical Closed-Form & IRR Properties**:
   - `NO_REBALANCE` with 0% cash yield, 0 contribution, no leverage matches analytical formula `initialCapital * (w_qqq * P_qqq,T/P_qqq,0 + w_qld * P_qld,T/P_qld,0 + w_cash)` within `tol(expected)`.
   - Surviving runs with zero interim cash flows (`N >= 2`) satisfy `|IRR - CAGR| <= 1e-6 * Math.max(1, Math.abs(CAGR))` (relative tolerance assertion).
-  - Surviving runs where IRR is well-defined satisfy `|NPV(cashFlows, monthlyRate)| <= 1e-9 * scale(monthlyRate)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t` (no fixed absolute tolerance).
+  - Surviving runs with mixed-sign investor cash flows: when a root exists on the finite scan domain, assert `|NPV(cashFlows, monthlyRate)| <= 1e-9 * scale(monthlyRate)` where `scale(r) = sum_{cf_t != 0} |cf_t| / (1 + r)^t` (no fixed absolute tolerance); when no root exists and every finite scanned `NPV(x) < 0`, assert `IRR === -100`.
 
 ---
 
