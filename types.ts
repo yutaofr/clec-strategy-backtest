@@ -86,6 +86,12 @@ export interface PortfolioState {
   events: FinancialEvent[]
 }
 
+export type BankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'
+
+export interface SimulationOptions {
+  recordEvents?: boolean
+}
+
 export interface SimulationResult {
   strategyName: string
   color: string // Added to carry profile color to charts
@@ -93,6 +99,7 @@ export interface SimulationResult {
   history: PortfolioState[]
   isBankrupt: boolean
   bankruptcyDate: string | null
+  bankruptcyReason: BankruptcyReason | null
   metrics: {
     finalBalance: number
     cagr: number

@@ -103,7 +103,7 @@ export const detectInitialLanguage = (options?: DetectLanguageOptions): Language
 
 type Translations = Record<string, string>
 
-const dictionaries: Record<Language, Translations> = {
+export const dictionaries: Record<Language, Translations> = {
   en: {
     appTitle: 'QQQ Backtester',
     // Config Panel
@@ -241,6 +241,8 @@ const dictionaries: Record<Language, Translations> = {
     liabilities: 'Liabilities',
     equity: 'Equity (Net Worth)',
     totalAssets: 'Total Assets',
+    loanPrincipal: 'Loan Principal',
+    accruedInterest: 'Accrued Interest',
     totalDebt: 'Total Debt',
     marginLtv: 'LTV %',
     close: 'Close',
@@ -257,10 +259,12 @@ const dictionaries: Record<Language, Translations> = {
       'Internal Rate of Return. The discount rate that makes the net present value (NPV) of all cash flows equal to zero. Solved via Newton-Raphson method.',
     math_irr_formula: 'NPV = Σ (CashFlow_t / (1 + IRR)^t) = 0',
     math_dd: 'Max Drawdown',
-    math_dd_expl: 'The maximum observed loss from a peak to a trough of a portfolio.',
+    math_dd_expl:
+      'The maximum observed loss from a peak to a trough of a portfolio. (Based on account net equity; includes cash inflows/outflows.)',
     math_dd_formula: 'MaxDD = (Peak Value - Trough Value) / Peak Value',
     math_sharpe: 'Sharpe Ratio',
-    math_sharpe_expl: 'Measures risk-adjusted return. Excess return per unit of deviation.',
+    math_sharpe_expl:
+      'Measures risk-adjusted return. Excess return per unit of deviation. (Based on account net equity; includes cash inflows/outflows.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
     math_calmar: 'Calmar Ratio (IRR-based)',
     math_calmar_expl:
@@ -268,7 +272,7 @@ const dictionaries: Record<Language, Translations> = {
     math_calmar_formula: 'Calmar = IRR / Max Drawdown',
     math_pain: 'Pain Index (Ulcer)',
     math_pain_expl:
-      "Measures the depth and duration of drawdowns. Unlike Max Drawdown which is a single point, Pain Index captures the 'cumulative stress' of being in a drawdown state.",
+      "Measures the depth and duration of drawdowns. Unlike Max Drawdown which is a single point, Pain Index captures the 'cumulative stress' of being in a drawdown state. (Based on account net equity; includes cash inflows/outflows.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Drawdown_t^2) / n )',
     // Misc
     done: 'Done',
@@ -468,6 +472,8 @@ const dictionaries: Record<Language, Translations> = {
     liabilities: 'Passifs',
     equity: 'Capitaux Propres',
     totalAssets: 'Total Actifs',
+    loanPrincipal: 'Principal du prêt',
+    accruedInterest: 'Intérêts courus',
     totalDebt: 'Dette Totale',
     marginLtv: 'LTV %',
     close: 'Fermer',
@@ -484,11 +490,12 @@ const dictionaries: Record<Language, Translations> = {
       "Taux de Rentabilité Interne. Le taux d'actualisation qui rend la VAN de tous les flux de trésorerie nulle. Résolu via Newton-Raphson.",
     math_irr_formula: 'VAN = Σ (Flux_t / (1 + TRI)^t) = 0',
     math_dd: 'Drawdown Max',
-    math_dd_expl: "La perte maximale observée d'un sommet à un creux.",
+    math_dd_expl:
+      "La perte maximale observée d'un sommet à un creux. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)",
     math_dd_formula: 'MaxDD = (Sommet - Creux) / Sommet',
     math_sharpe: 'Ratio de Sharpe',
     math_sharpe_expl:
-      'Mesure le rendement ajusté au risque. Rendement excédentaire par unité de déviation.',
+      'Mesure le rendement ajusté au risque. Rendement excédentaire par unité de déviation. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
     math_calmar: 'Ratio de Calmar (basé sur le TRI)',
     math_calmar_expl:
@@ -496,7 +503,7 @@ const dictionaries: Record<Language, Translations> = {
     math_calmar_formula: 'Calmar = TRI / Drawdown Max',
     math_pain: 'Indice de Douleur (Ulcer Index)',
     math_pain_expl:
-      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'.",
+      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Baisse_t^2) / n )',
     done: 'Terminé',
     dataRange: 'Plage de données',
@@ -694,6 +701,8 @@ const dictionaries: Record<Language, Translations> = {
     liabilities: '负债与权益',
     equity: '净资产 (权益)',
     totalAssets: '总资产',
+    loanPrincipal: '借款本金',
+    accruedInterest: '应计未付利息',
     totalDebt: '总负债',
     marginLtv: '融资 LTV %',
     close: '关闭',
@@ -709,10 +718,12 @@ const dictionaries: Record<Language, Translations> = {
       '考虑了资金进出时间（如定投）的真实回报率。它是使所有现金流的净现值 (NPV) 等于零的折现率，使用牛顿迭代法求解。',
     math_irr_formula: 'NPV = Σ (现金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
-    math_dd_expl: '在选定周期内，任一时间点往后推，可能出现的最大账面损失。',
+    math_dd_expl:
+      '在选定周期内，任一时间点往后推，可能出现的最大账面损失。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
     math_dd_formula: 'MaxDD = (历史峰值 - 历史谷值) / 历史峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
-    math_sharpe_expl: '衡量风险调整后的收益。即每承受一单位总风险，可以产生多少超额回报。',
+    math_sharpe_expl:
+      '衡量风险调整后的收益。即每承受一单位总风险，可以产生多少超额回报。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
     math_sharpe_formula: 'Sharpe = (平均回报率 - 无风险利率) / 回报率标准差',
     math_calmar: '卡玛比率 (基于 IRR)',
     math_calmar_expl:
@@ -720,7 +731,7 @@ const dictionaries: Record<Language, Translations> = {
     math_calmar_formula: 'CalmarRatio = IRR / 最大回撤',
     math_pain: '痛苦指数 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。',
+      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
     math_pain_formula: 'Pain Index = √[ Σ(当日回撤%^2) / 样本总数 ]',
     done: '完成',
     dataRange: '数据范围',
@@ -911,6 +922,8 @@ const dictionaries: Record<Language, Translations> = {
     liabilities: '負債與權益',
     equity: '淨資產 (權益)',
     totalAssets: '總資產',
+    loanPrincipal: '借款本金',
+    accruedInterest: '應計未付利息',
     totalDebt: '總負債',
     marginLtv: '融資 LTV %',
     close: '關閉',
@@ -926,10 +939,12 @@ const dictionaries: Record<Language, Translations> = {
       '考慮了資金進出時間（如定投）的真實回報率。它是使所有現金流的淨現值 (NPV) 等於零的折現率，使用牛頓迭代法求解。',
     math_irr_formula: 'NPV = Σ (現金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
-    math_dd_expl: '在選定週期內，任一時間點往後推，可能出現的最大帳面損失。',
+    math_dd_expl:
+      '在選定週期內，任一時間點往後推，可能出現的最大帳面損失。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
     math_dd_formula: 'MaxDD = (歷史峰值 - 歷史谷值) / 歷史峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
-    math_sharpe_expl: '衡量風險調整後的收益。即每承受一單位總風險，可以產生多少超額回報。',
+    math_sharpe_expl:
+      '衡量風險調整後的收益。即每承受一單位總風險，可以產生多少超額回報。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
     math_sharpe_formula: 'Sharpe = (平均回報率 - 無風險利率) / 回報率標準差',
     math_calmar: '卡瑪比率 (基於 IRR)',
     math_calmar_expl:
@@ -937,7 +952,7 @@ const dictionaries: Record<Language, Translations> = {
     math_calmar_formula: 'CalmarRatio = IRR / 最大回撤',
     math_pain: '痛苦指數 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。',
+      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
     math_pain_formula: 'Pain Index = √[ Σ(當日回撤%^2) / 樣本總數 ]',
     done: '完成',
     dataRange: '數據範圍',

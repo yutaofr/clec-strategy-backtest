@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { runBacktest } from '../simulationEngine'
 import { AssetConfig, MarketDataRow } from '../../types'
-import { strategyNoRebalance } from '../strategies'
+import { strategyNoRebalance, strategyRebalance } from '../strategies'
 
 const createBaseConfig = (): AssetConfig => ({
   initialCapital: 10000,
@@ -73,5 +73,144 @@ describe('Negative Cash Bankruptcy', () => {
 
     expect(result.isBankrupt).toBe(false)
     expect(result.history[1].cashBalance).toBe(0)
+  })
+
+  it('should survive same-month negative DCA that dips cash negative before January rebalance restores cash >= 0', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.qqqWeight = 50
+    config.qldWeight = 0
+    config.contributionAmount = -600
+    config.contributionIntervalMonths = 1
+    config.contributionQqqWeight = 0
+    config.contributionQldWeight = 0
+
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+      { date: '2021-01-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+    ]
+    const result = runBacktest(data, strategyRebalance, config, 'RebalanceRescue')
+
+    expect(result.isBankrupt).toBe(false)
+    expect(result.bankruptcyReason).toBeNull()
+    expect(result.history[1].cashBalance).toBeCloseTo(200, 8)
+  })
+
+  it('should report NEGATIVE_CASH with maxDrawdown = 100 and calmarRatio = -100', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.contributionAmount = -2000
+    config.contributionIntervalMonths = 1
+
+    const data = generateMarketData(2)
+    const result = runBacktest(data, strategyNoRebalance, config, 'NegCash')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_CASH')
+    expect(result.metrics.maxDrawdown).toBe(100)
+    expect(result.metrics.calmarRatio).toBe(-100)
+    expect(result.metrics.cagr).toBe(-100)
+    expect(result.metrics.irr).toBe(-100)
+    expect(result.history[1].cashBalance).toBe(0)
+    expect(result.history[1].shares).toEqual({ QQQ: 0, QLD: 0 })
+  })
+
+  it('should report NEGATIVE_SHARES when stock-weighted negative DCA pushes shares below -1e-6', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.qqqWeight = 100
+    config.qldWeight = 0
+    config.contributionAmount = -1500
+    config.contributionIntervalMonths = 1
+    config.contributionQqqWeight = 100
+    config.contributionQldWeight = 0
+
+    const data = generateMarketData(2)
+    const result = runBacktest(data, strategyNoRebalance, config, 'NegShares')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_SHARES')
+    expect(result.metrics.maxDrawdown).toBe(100)
+    expect(result.metrics.calmarRatio).toBe(-100)
+    expect(result.metrics.cagr).toBe(-100)
+    expect(result.metrics.irr).toBe(-100)
+    expect(result.history[1].shares).toEqual({ QQQ: 0, QLD: 0 })
+    expect(result.history[1].cashBalance).toBe(0)
+  })
+
+  it('should skip leverage borrowing and reset ltv to 0 when leveraged January negative DCA triggers NEGATIVE_CASH', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 4000
+    config.contributionAmount = -5000
+    config.contributionIntervalMonths = 1
+    config.qqqWeight = 0
+    config.qldWeight = 0
+    config.contributionQqqWeight = 0
+    config.contributionQldWeight = 0
+    config.leverage = {
+      ...config.leverage,
+      enabled: true,
+      withdrawType: 'FIXED',
+      withdrawValue: 1000,
+      maxLtv: 80,
+    }
+
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+      { date: '2021-01-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+    ]
+    const result = runBacktest(data, strategyNoRebalance, config, 'LevNegCash')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_CASH')
+    expect(result.bankruptcyDate).toBe('2021-01-01')
+    expect(result.history[0].ltv).toBeGreaterThan(0)
+    expect(result.history[1].ltv).toBe(0)
+    expect(
+      result.history[1].events.every(
+        (e) =>
+          e.type !== 'DEBT_INC' &&
+          !e.description.includes('Loan') &&
+          !e.description.includes('Living Expense Withdrawal'),
+      ),
+    ).toBe(true)
+  })
+
+  it('should skip leverage borrowing and reset ltv to 0 when leveraged January negative DCA triggers NEGATIVE_SHARES', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 4000
+    config.contributionAmount = -5000
+    config.contributionIntervalMonths = 1
+    config.qqqWeight = 100
+    config.qldWeight = 0
+    config.contributionQqqWeight = 100
+    config.contributionQldWeight = 0
+    config.leverage = {
+      ...config.leverage,
+      enabled: true,
+      withdrawType: 'FIXED',
+      withdrawValue: 1000,
+      maxLtv: 80,
+    }
+
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+      { date: '2021-01-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+    ]
+    const result = runBacktest(data, strategyNoRebalance, config, 'LevNegShares')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_SHARES')
+    expect(result.bankruptcyDate).toBe('2021-01-01')
+    expect(result.history[0].ltv).toBeGreaterThan(0)
+    expect(result.history[1].ltv).toBe(0)
+    expect(
+      result.history[1].events.every(
+        (e) =>
+          e.type !== 'DEBT_INC' &&
+          !e.description.includes('Loan') &&
+          !e.description.includes('Living Expense Withdrawal'),
+      ),
+    ).toBe(true)
   })
 })
