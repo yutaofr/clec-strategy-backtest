@@ -2,6 +2,7 @@ import React from 'react'
 import { SimulationResult } from '../types'
 import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { getBankruptcyDescKey, getBankruptcyReasonLabelKey } from '../services/solvencyBanner'
 
 interface SolvencyBannerProps {
   results: SimulationResult[]
@@ -49,21 +50,25 @@ export const SolvencyBanner: React.FC<SolvencyBannerProps> = ({ results }) => {
                 </span>
               </div>
               <p className="text-red-900/90 text-xs sm:text-sm mt-1 leading-relaxed">
-                {t('bankruptcyDesc')}
+                {t(getBankruptcyDescKey(bankruptStrategies))}
               </p>
               <div className="flex flex-wrap gap-2 mt-3">
-                {bankruptStrategies.map((s) => (
-                  <span
-                    key={s.strategyName}
-                    className="inline-flex items-center gap-1.5 bg-white border border-red-200 text-red-800 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono tabular-nums"
-                  >
+                {bankruptStrategies.map((s) => {
+                  const reasonKey = getBankruptcyReasonLabelKey(s.bankruptcyReason)
+                  return (
                     <span
-                      className="w-2 h-2 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: s.color }}
-                    />
-                    {s.strategyName} ({s.bankruptcyDate})
-                  </span>
-                ))}
+                      key={s.strategyName}
+                      className="inline-flex items-center gap-1.5 bg-white border border-red-200 text-red-800 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono tabular-nums"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      {s.strategyName} ({s.bankruptcyDate}
+                      {reasonKey ? ` · ${t(reasonKey)}` : ''})
+                    </span>
+                  )
+                })}
               </div>
             </div>
           </div>

@@ -264,4 +264,191 @@ describe('invariants auditor - negative & tampering tests', () => {
     perturbedMetric.metrics.cagr += 1e-12
     expect(assertBitIdenticalFastMode(full, perturbedMetric).length).toBeGreaterThan(0)
   })
+
+  it('catches tampered beta (+0.1 and negative -0.5) on a surviving month', () => {
+    const data = generateMarketData(6)
+    const config = createBaseConfig()
+
+    const highBeta = cloneResult(runBacktest(data, strategyNoRebalance, config, 'HighBeta'))
+    highBeta.history[2].beta += 0.1
+    const highBetaViolations = auditSimulationResult(data, config, highBeta)
+    expect(hasCode(highBetaViolations, 'BETA_MISMATCH')).toBe(true)
+
+    const negBeta = cloneResult(runBacktest(data, strategyNoRebalance, config, 'NegBeta'))
+    negBeta.history[2].beta = -0.5
+    const negBetaViolations = auditSimulationResult(data, config, negBeta)
+    expect(hasCode(negBetaViolations, 'NEGATIVE_BALANCE')).toBe(true)
+    expect(hasCode(negBetaViolations, 'BETA_MISMATCH')).toBe(true)
+  })
+
+  it('tolerates ACCOUNTING_EPSILON cash dust zero-clamping but still flags larger gaps', () => {
+    const data: MarketDataRow[] = [
+      { date: '2020-01-01', qqqClose: 100, qqqLow: 95, qldClose: 100, qldLow: 90 },
+      { date: '2020-02-01', qqqClose: 100, qqqLow: 95, qldClose: 100, qldLow: 90 },
+    ]
+    const config = createBaseConfig()
+    config.initialCapital = 200
+    config.qqqWeight = 50
+    config.qldWeight = 0
+    config.contributionQqqWeight = 0
+    config.contributionQldWeight = 0
+    config.cashYieldAnnual = 0
+    config.contributionIntervalMonths = 1
+    config.contributionAmount = -(100 + 5e-7)
+
+    const result = runBacktest(data, strategyNoRebalance, config, 'CashDustClamp')
+    expect(result.isBankrupt).toBe(false)
+    expect(result.history[1].cashBalance).toBe(0)
+    expect(auditSimulationResult(data, config, result)).toEqual([])
+
+    const tamperedCash = cloneResult(result)
+    tamperedCash.history[1].cashBalance += 0.01
+    expect(
+      hasCode(auditSimulationResult(data, config, tamperedCash), 'BALANCE_SHEET_IDENTITY'),
+    ).toBe(true)
+
+    const tamperedCashConsistent = cloneResult(result)
+    tamperedCashConsistent.history[1].cashBalance += 0.01
+    tamperedCashConsistent.history[1].totalValue += 0.01
+    expect(
+      hasCode(auditSimulationResult(data, config, tamperedCashConsistent), 'NET_WORTH_BRIDGE'),
+    ).toBe(true)
+
+    const tamperedDebt = cloneResult(result)
+    tamperedDebt.history[1].debtBalance += 0.01
+    expect(hasCode(auditSimulationResult(data, config, tamperedDebt), 'NET_WORTH_BRIDGE')).toBe(
+      true,
+    )
+  })
+
+  it('tolerates ACCOUNTING_EPSILON share dust zero-clamping at high Close price but still flags larger gaps', () => {
+    const data: MarketDataRow[] = [
+      { date: '2020-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+      { date: '2020-02-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+    ]
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.qqqWeight = 50
+    config.qldWeight = 0
+    config.contributionQqqWeight = 100
+    config.contributionQldWeight = 0
+    config.cashYieldAnnual = 0
+    config.contributionIntervalMonths = 1
+    config.contributionAmount = -(500 + 500 * 5e-7)
+
+    const result = runBacktest(data, strategyNoRebalance, config, 'ShareDustClamp')
+    expect(result.isBankrupt).toBe(false)
+    expect(result.history[1].shares.QQQ).toBe(0)
+    expect(auditSimulationResult(data, config, result)).toEqual([])
+
+    const tamperedCash = cloneResult(result)
+    tamperedCash.history[1].cashBalance += 0.01
+    expect(
+      hasCode(auditSimulationResult(data, config, tamperedCash), 'BALANCE_SHEET_IDENTITY'),
+    ).toBe(true)
+
+    const tamperedCashConsistent = cloneResult(result)
+    tamperedCashConsistent.history[1].cashBalance += 0.01
+    tamperedCashConsistent.history[1].totalValue += 0.01
+    expect(
+      hasCode(auditSimulationResult(data, config, tamperedCashConsistent), 'NET_WORTH_BRIDGE'),
+    ).toBe(true)
+
+    const tamperedDebt = cloneResult(result)
+    tamperedDebt.history[1].debtBalance += 0.01
+    expect(hasCode(auditSimulationResult(data, config, tamperedDebt), 'NET_WORTH_BRIDGE')).toBe(
+      true,
+    )
+  })
+
+  it('passes leveraged PERCENT withdrawal on share-dust zero-clamping month with strict debt', () => {
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+      { date: '2021-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+    ]
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.qqqWeight = 50
+    config.qldWeight = 0
+    config.contributionQqqWeight = 100
+    config.contributionQldWeight = 0
+    config.cashYieldAnnual = 0
+    config.contributionIntervalMonths = 1
+    config.contributionAmount = -(500 + 500 * 5e-7)
+    config.leverage.enabled = true
+    config.leverage.interestRate = 0
+    config.leverage.withdrawType = 'PERCENT'
+    config.leverage.withdrawValue = 10
+    config.leverage.maxLtv = 80
+    config.leverage.ltvBasis = 'TOTAL_ASSETS'
+
+    const result = runBacktest(data, strategyNoRebalance, config, 'LeveragedShareDust')
+    expect(result.isBankrupt).toBe(false)
+    expect(result.history[1].shares.QQQ).toBe(0)
+    expect(result.history[1].debtBalance).toBe(150)
+    expect(auditSimulationResult(data, config, result)).toEqual([])
+
+    // Debt stays on strict 1e-9 tolerance even when QQQ shares are 0 (dustTol = 5e-4)
+    const tinyDebtTamper = cloneResult(result)
+    tinyDebtTamper.history[1].debtBalance += 1e-5
+    tinyDebtTamper.history[1].totalValue -= 1e-5
+    expect(hasCode(auditSimulationResult(data, config, tinyDebtTamper), 'NET_WORTH_BRIDGE')).toBe(
+      true,
+    )
+  })
+
+  it('rejects downward equity tamper smaller than dustTol when shares are zero', () => {
+    const data: MarketDataRow[] = [
+      { date: '2020-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+      { date: '2020-02-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
+    ]
+    const config = createBaseConfig()
+    config.initialCapital = 1000
+    config.qqqWeight = 0
+    config.qldWeight = 0
+    config.contributionQqqWeight = 0
+    config.contributionQldWeight = 0
+    config.cashYieldAnnual = 0
+    config.contributionAmount = 0
+
+    const result = runBacktest(data, strategyNoRebalance, config, 'DownwardDustGuard')
+    expect(result.history[1].shares.QQQ).toBe(0)
+    expect(auditSimulationResult(data, config, result)).toEqual([])
+
+    const downwardTamper = cloneResult(result)
+    downwardTamper.history[1].cashBalance -= 0.0002
+    downwardTamper.history[1].totalValue -= 0.0002
+    expect(hasCode(auditSimulationResult(data, config, downwardTamper), 'NET_WORTH_BRIDGE')).toBe(
+      true,
+    )
+  })
+
+  it('passes leveraged beta > 2 surviving state and catches tampered beta', () => {
+    const data: MarketDataRow[] = [
+      { date: '2020-01-01', qqqClose: 100, qqqLow: 95, qldClose: 100, qldLow: 90 },
+      { date: '2020-02-01', qqqClose: 100, qqqLow: 95, qldClose: 100, qldLow: 90 },
+    ]
+    const config = createBaseConfig()
+    config.initialCapital = 10000
+    config.qqqWeight = 0
+    config.qldWeight = 100
+    config.cashYieldAnnual = 0
+    config.contributionAmount = 0
+    config.leverage.enabled = true
+    config.leverage.interestRate = 0
+    config.leverage.withdrawType = 'FIXED'
+    config.leverage.withdrawValue = 4000
+    config.leverage.qldPledgeRatio = 0.8
+    config.leverage.maxLtv = 80
+    config.leverage.ltvBasis = 'TOTAL_ASSETS'
+
+    const result = runBacktest(data, strategyNoRebalance, config, 'LeveragedHighBeta')
+    expect(result.isBankrupt).toBe(false)
+    expect(result.history[0].beta).toBeGreaterThan(2)
+    expect(auditSimulationResult(data, config, result)).toEqual([])
+
+    const tamperedBeta = cloneResult(result)
+    tamperedBeta.history[0].beta += 0.01
+    expect(hasCode(auditSimulationResult(data, config, tamperedBeta), 'BETA_MISMATCH')).toBe(true)
+  })
 })
