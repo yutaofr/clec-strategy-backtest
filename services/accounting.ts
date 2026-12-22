@@ -1,4 +1,4 @@
-import { AssetConfig, MarketDataRow } from '../types'
+import { AssetConfig, MarketDataRow, PortfolioState } from '../types'
 
 export const ACCOUNTING_EPSILON = 1e-6
 
@@ -75,4 +75,37 @@ export const getExternalStrategyFlow = (
   }
 
   return 0
+}
+
+export interface BalanceSheetRow {
+  qqqVal: number
+  qldVal: number
+  totalAssets: number
+  principalDebt: number
+  accruedInterest: number
+  totalLiabilities: number
+  equity: number
+}
+
+export const computeBalanceSheetRow = (
+  state: PortfolioState,
+  marketRow: MarketDataRow | undefined,
+): BalanceSheetRow => {
+  const qqqVal = state.shares.QQQ * (marketRow?.qqqClose || 0)
+  const qldVal = state.shares.QLD * (marketRow?.qldClose || 0)
+  const totalAssets = qqqVal + qldVal + state.cashBalance
+  const principalDebt = state.debtBalance
+  const accruedInterest = state.accruedInterest
+  const totalLiabilities = principalDebt + accruedInterest
+  const equity = state.totalValue
+
+  return {
+    qqqVal,
+    qldVal,
+    totalAssets,
+    principalDebt,
+    accruedInterest,
+    totalLiabilities,
+    equity,
+  }
 }

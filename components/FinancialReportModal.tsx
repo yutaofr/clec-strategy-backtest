@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { SimulationResult } from '../types'
 import { MARKET_DATA } from '../constants'
 import { useTranslation } from '../services/i18n'
+import { computeBalanceSheetRow } from '../services/accounting'
 import { acquireBodyScrollLock } from '../services/scrollLock'
 import { X, FileText, PieChart } from 'lucide-react'
 
@@ -98,7 +99,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
               <div>
                 <div className="text-slate-500">{t('finalDebt')}</div>
                 <div className="font-mono font-semibold text-red-600 text-sm tabular-nums">
-                  {fmt(latestState.debtBalance)}
+                  {fmt(latestState.debtBalance + latestState.accruedInterest)}
                 </div>
               </div>
               <div>
@@ -148,9 +149,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
             <div className="space-y-4">
               {balanceSheetHistory.map((state) => {
                 const marketRow = MARKET_DATA.find((m) => m.date === state.date)
-                const qqqVal = state.shares.QQQ * (marketRow?.qqqClose || 0)
-                const qldVal = state.shares.QLD * (marketRow?.qldClose || 0)
-                const totalAssets = qqqVal + qldVal + state.cashBalance
+                const row = computeBalanceSheetRow(state, marketRow)
 
                 return (
                   <div
@@ -185,7 +184,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                               QQQ ({state.shares.QQQ.toFixed(1)} {t('shares')})
                             </span>
                             <span className="font-mono font-medium text-slate-900 tabular-nums">
-                              {fmt(qqqVal)}
+                              {fmt(row.qqqVal)}
                             </span>
                           </div>
                           <div className="flex justify-between gap-2">
@@ -193,7 +192,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                               QLD ({state.shares.QLD.toFixed(1)} {t('shares')})
                             </span>
                             <span className="font-mono font-medium text-slate-900 tabular-nums">
-                              {fmt(qldVal)}
+                              {fmt(row.qldVal)}
                             </span>
                           </div>
                           <div className="flex justify-between gap-2">
@@ -204,7 +203,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                           </div>
                           <div className="flex justify-between gap-2 pt-2.5 border-t border-slate-100 font-semibold text-slate-900">
                             <span>{t('totalAssets')}</span>
-                            <span className="font-mono tabular-nums">{fmt(totalAssets)}</span>
+                            <span className="font-mono tabular-nums">{fmt(row.totalAssets)}</span>
                           </div>
                         </div>
                       </div>
@@ -215,18 +214,34 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                           <h4 className="text-xs font-semibold text-slate-500 mb-3 pb-1.5 border-b border-slate-100">
                             {t('liabilities')}
                           </h4>
-                          <div className="flex justify-between gap-2 text-sm">
-                            <span className="text-slate-600">{t('totalDebt')}</span>
-                            <span className="font-mono font-medium text-red-600 tabular-nums">
-                              {fmt(state.debtBalance)}
-                            </span>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">{t('loanPrincipal')}</span>
+                              <span className="font-mono font-medium text-slate-900 tabular-nums">
+                                {fmt(row.principalDebt)}
+                              </span>
+                            </div>
+                            {row.accruedInterest > 0 && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-slate-600">{t('accruedInterest')}</span>
+                                <span className="font-mono font-medium text-amber-700 tabular-nums">
+                                  {fmt(row.accruedInterest)}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex justify-between gap-2 pt-2.5 border-t border-slate-100 font-semibold text-slate-900">
+                              <span>{t('totalDebt')}</span>
+                              <span className="font-mono font-medium text-red-600 tabular-nums">
+                                {fmt(row.totalLiabilities)}
+                              </span>
+                            </div>
                           </div>
                         </div>
 
                         <div className="flex justify-between items-baseline px-3.5 py-2.5 bg-blue-50/70 rounded-xl border border-blue-100">
                           <span className="text-xs font-semibold text-blue-900">{t('equity')}</span>
                           <span className="font-mono font-bold text-blue-900 text-base sm:text-lg tabular-nums">
-                            {fmt(state.totalValue)}
+                            {fmt(row.equity)}
                           </span>
                         </div>
                       </div>
@@ -252,80 +267,86 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {result.history.map((state, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/70 transition-colors duration-150">
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 align-top whitespace-nowrap tabular-nums">
-                          {state.date}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-emerald-700 align-top whitespace-nowrap tabular-nums">
-                          {fmt(state.cashBalance)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-red-600 align-top whitespace-nowrap tabular-nums">
-                          {state.debtBalance > 0 ? fmt(state.debtBalance) : '-'}
-                        </td>
-                        <td className="px-4 py-3 align-top">
-                          <div className="space-y-1.5">
-                            {state.events && state.events.length > 0 ? (
-                              state.events.map((evt, eIdx) => (
-                                <div key={eIdx} className="flex items-start gap-2 text-xs">
-                                  {evt.type === 'TRADE' && (
-                                    <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      TRADE
-                                    </span>
-                                  )}
-                                  {evt.type === 'INTEREST_INC' && (
-                                    <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      YIELD
-                                    </span>
-                                  )}
-                                  {evt.type === 'INTEREST_EXP' && (
-                                    <span className="bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      INT
-                                    </span>
-                                  )}
-                                  {evt.type === 'DEBT_INC' && (
-                                    <span className="bg-red-50 text-red-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      DEBT
-                                    </span>
-                                  )}
-                                  {evt.type === 'DEPOSIT' && (
-                                    <span className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      DEP
-                                    </span>
-                                  )}
-                                  {evt.type === 'WITHDRAW' && (
-                                    <span className="bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      W/D
-                                    </span>
-                                  )}
-                                  {evt.type === 'INFO' && (
-                                    <span className="bg-red-600 text-white px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
-                                      ALERT
-                                    </span>
-                                  )}
-
-                                  <span className="text-slate-700 leading-relaxed">
-                                    {evt.description}
-                                    {evt.amount !== undefined && Math.abs(evt.amount) > 0.01 && (
-                                      <span
-                                        className={`font-mono ml-1.5 font-semibold tabular-nums ${
-                                          evt.amount > 0 ? 'text-emerald-700' : 'text-red-600'
-                                        }`}
-                                      >
-                                        {evt.amount > 0 ? '+' : ''}
-                                        {fmtDec(evt.amount)}
+                    {result.history.map((state, idx) => {
+                      const totalDebt = state.debtBalance + state.accruedInterest
+                      return (
+                        <tr
+                          key={idx}
+                          className="hover:bg-slate-50/70 transition-colors duration-150"
+                        >
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600 align-top whitespace-nowrap tabular-nums">
+                            {state.date}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs text-emerald-700 align-top whitespace-nowrap tabular-nums">
+                            {fmt(state.cashBalance)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs text-red-600 align-top whitespace-nowrap tabular-nums">
+                            {totalDebt > 0 ? fmt(totalDebt) : '-'}
+                          </td>
+                          <td className="px-4 py-3 align-top">
+                            <div className="space-y-1.5">
+                              {state.events && state.events.length > 0 ? (
+                                state.events.map((evt, eIdx) => (
+                                  <div key={eIdx} className="flex items-start gap-2 text-xs">
+                                    {evt.type === 'TRADE' && (
+                                      <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        TRADE
                                       </span>
                                     )}
-                                  </span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-slate-400 text-xs">-</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                                    {evt.type === 'INTEREST_INC' && (
+                                      <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        YIELD
+                                      </span>
+                                    )}
+                                    {evt.type === 'INTEREST_EXP' && (
+                                      <span className="bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        INT
+                                      </span>
+                                    )}
+                                    {evt.type === 'DEBT_INC' && (
+                                      <span className="bg-red-50 text-red-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        DEBT
+                                      </span>
+                                    )}
+                                    {evt.type === 'DEPOSIT' && (
+                                      <span className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        DEP
+                                      </span>
+                                    )}
+                                    {evt.type === 'WITHDRAW' && (
+                                      <span className="bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        W/D
+                                      </span>
+                                    )}
+                                    {evt.type === 'INFO' && (
+                                      <span className="bg-red-600 text-white px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] min-w-[44px] text-center flex-shrink-0">
+                                        ALERT
+                                      </span>
+                                    )}
+
+                                    <span className="text-slate-700 leading-relaxed">
+                                      {evt.description}
+                                      {evt.amount !== undefined && Math.abs(evt.amount) > 0.01 && (
+                                        <span
+                                          className={`font-mono ml-1.5 font-semibold tabular-nums ${
+                                            evt.amount > 0 ? 'text-emerald-700' : 'text-red-600'
+                                          }`}
+                                        >
+                                          {evt.amount > 0 ? '+' : ''}
+                                          {fmtDec(evt.amount)}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                ))
+                              ) : (
+                                <span className="text-slate-400 text-xs">-</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
