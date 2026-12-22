@@ -1,4 +1,10 @@
 import { PortfolioState } from '../types'
+import { INITIAL_UNIT_NAV, NAV_MIN_EQUITY } from './accounting'
+
+export type MetricBasis = 'unitNav' | 'totalValue'
+
+export const SHARPE_MIN_STD_DEV = 1e-9
+export const RECOVERY_PEAK_REL_TOL = 1e-12
 
 const IRR_REL_TOLERANCE = 1e-10
 const IRR_MIN_RATE = -0.999999
@@ -6,6 +12,57 @@ const IRR_MAX_RATE = 1e4
 const IRR_MAX_NEWTON_ITERS = 80
 const IRR_MAX_BISECTION_ITERS = 150
 const IRR_BISECTION_X_TOL = 1e-15
+
+const getSeriesValue = (state: PortfolioState, basis: MetricBasis): number =>
+  basis === 'unitNav' ? state.unitNav : state.totalValue
+
+/**
+ * Returns the first index where the portfolio holds positive net equity (> NAV_MIN_EQUITY)
+ * or where unitNav has dropped to 0 (Month-0 / mid-run bankruptcy or wipeout).
+ * Returns -1 if never funded and never wiped out.
+ */
+export const findFirstActiveNavIndex = (history: PortfolioState[]): number => {
+  for (let i = 0; i < history.length; i++) {
+    const state = history[i]
+    if (
+      (Number.isFinite(state.totalValue) && state.totalValue > NAV_MIN_EQUITY) ||
+      state.unitNav === 0
+    ) {
+      return i
+    }
+  }
+  return -1
+}
+
+/**
+ * Computes percentage drawdown series (<= 0, floored at -100) based strictly on unitNav.
+ * Uses INITIAL_UNIT_NAV as baseline peak if history[0].unitNav === 0 (Month-0 bankruptcy).
+ */
+export const computeDrawdownSeries = (history: PortfolioState[]): number[] => {
+  if (history.length === 0) return []
+
+  let peak = history[0].unitNav === 0 ? INITIAL_UNIT_NAV : -Infinity
+  const drawdowns: number[] = []
+
+  for (const state of history) {
+    const val = state.unitNav
+    if (!Number.isFinite(val)) {
+      drawdowns.push(0)
+      continue
+    }
+    if (val > peak) {
+      peak = val
+    }
+    if (peak <= 0) {
+      drawdowns.push(0)
+      continue
+    }
+    const dd = Math.max(-100, ((val - peak) / peak) * 100)
+    drawdowns.push(Number.isFinite(dd) ? dd : 0)
+  }
+
+  return drawdowns
+}
 
 interface NonZeroCashFlow {
   t: number
@@ -65,21 +122,26 @@ export const calculateCAGR = (startVal: number, endVal: number, years: number): 
 }
 
 /**
- * Calculates Maximum Drawdown from a history of total values
+ * Calculates Maximum Drawdown from a history of unitNav (default) or totalValue.
+ * Intentionally omits [0, 100] clamping so anomalous data is not masked.
  */
-export const calculateMaxDrawdown = (history: PortfolioState[]): number => {
+export const calculateMaxDrawdown = (
+  history: PortfolioState[],
+  basis: MetricBasis = 'unitNav',
+): number => {
   if (history.length === 0) return 0
 
-  let peak = -Infinity
+  let peak = basis === 'unitNav' && history[0].unitNav === 0 ? INITIAL_UNIT_NAV : -Infinity
   let maxDrawdown = 0
 
   for (const state of history) {
-    if (!Number.isFinite(state.totalValue)) continue
-    if (state.totalValue > peak) {
-      peak = state.totalValue
+    const val = getSeriesValue(state, basis)
+    if (!Number.isFinite(val)) continue
+    if (val > peak) {
+      peak = val
     }
     if (peak <= 0) continue
-    const drawdown = (peak - state.totalValue) / peak
+    const drawdown = (peak - val) / peak
     if (Number.isFinite(drawdown) && drawdown > maxDrawdown) {
       maxDrawdown = drawdown
     }
@@ -89,20 +151,34 @@ export const calculateMaxDrawdown = (history: PortfolioState[]): number => {
 }
 
 /**
- * Calculates Sharpe Ratio
- * Assuming risk-free rate is roughly captured by the cash yield or simplified to 0 for comparison
+ * Calculates annualized Sharpe Ratio from unitNav (default) or totalValue.
+ * Guards near-zero monthly volatility using SHARPE_MIN_STD_DEV.
  */
 export const calculateSharpeRatio = (
   history: PortfolioState[],
   annualRiskFreeRate: number = 0,
+  basis: MetricBasis = 'unitNav',
 ): number => {
   if (history.length < 2) return 0
 
   const returns: number[] = []
   for (let i = 1; i < history.length; i++) {
-    const prev = history[i - 1].totalValue
-    const curr = history[i].totalValue
-    if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev <= 0) continue
+    const prevState = history[i - 1]
+    const prev = getSeriesValue(prevState, basis)
+    const curr = getSeriesValue(history[i], basis)
+    if (basis === 'unitNav') {
+      if (
+        !Number.isFinite(prevState.totalValue) ||
+        prevState.totalValue <= NAV_MIN_EQUITY ||
+        !Number.isFinite(prev) ||
+        prev <= 0 ||
+        !Number.isFinite(curr)
+      ) {
+        continue
+      }
+    } else {
+      if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev <= 0) continue
+    }
     const ret = (curr - prev) / prev
     if (Number.isFinite(ret)) {
       returns.push(ret)
@@ -119,7 +195,7 @@ export const calculateSharpeRatio = (
     returns.reduce((sum, val) => sum + Math.pow(val - avgMonthlyReturn, 2), 0) / returns.length
   const stdDevMonthly = Math.sqrt(variance)
 
-  if (!Number.isFinite(stdDevMonthly) || stdDevMonthly <= 0) return 0
+  if (!Number.isFinite(stdDevMonthly) || stdDevMonthly <= SHARPE_MIN_STD_DEV) return 0
 
   // Annualize
   const rf = Number.isFinite(annualRiskFreeRate) ? annualRiskFreeRate : 0
@@ -304,17 +380,24 @@ export const calculateIRR = (
  * Calculates Recovery Time (in months)
  * Returns the maximum duration the portfolio spent below its previous peak
  */
-export const calculateMaxRecoveryTime = (history: PortfolioState[]): number => {
+export const calculateMaxRecoveryTime = (
+  history: PortfolioState[],
+  basis: MetricBasis = 'unitNav',
+): number => {
   if (history.length === 0) return 0
+  if (basis === 'unitNav' && history[0].unitNav === 0) {
+    return Math.max(0, history.length - 1)
+  }
 
   let peak = -Infinity
   let maxRecovery = 0
   let currentUnderperformingMonths = 0
 
   for (const state of history) {
-    if (!Number.isFinite(state.totalValue)) continue
-    if (state.totalValue >= peak) {
-      peak = state.totalValue
+    const val = getSeriesValue(state, basis)
+    if (!Number.isFinite(val)) continue
+    if (peak === -Infinity || val >= peak * (1 - RECOVERY_PEAK_REL_TOL)) {
+      peak = Math.max(peak, val)
       if (currentUnderperformingMonths > maxRecovery) {
         maxRecovery = currentUnderperformingMonths
       }
@@ -333,19 +416,26 @@ export const calculateMaxRecoveryTime = (history: PortfolioState[]): number => {
  */
 export const calculateAnnualReturns = (
   history: PortfolioState[],
+  basis: MetricBasis = 'unitNav',
 ): { year: string; return: number }[] => {
   if (history.length === 0) return []
 
   const annualData: { [year: string]: { start: number; end: number } } = {}
 
   history.forEach((state, index) => {
+    const val = getSeriesValue(state, basis)
     const year = state.date.substring(0, 4)
     if (!annualData[year]) {
       // Find start value (last month of previous year or first month of this year)
-      const prevVal = index > 0 ? history[index - 1].totalValue : state.totalValue
-      annualData[year] = { start: prevVal, end: state.totalValue }
+      const prevVal =
+        index > 0
+          ? getSeriesValue(history[index - 1], basis)
+          : basis === 'unitNav' && val === 0
+            ? INITIAL_UNIT_NAV
+            : val
+      annualData[year] = { start: prevVal, end: val }
     } else {
-      annualData[year].end = state.totalValue
+      annualData[year].end = val
     }
   })
 
@@ -377,8 +467,37 @@ export const calculateRealValue = (
   return Number.isFinite(realValue) ? realValue : nominalValue
 }
 
-export const calculateUlcerIndex = (history: PortfolioState[]): number => {
+export const calculateUlcerIndex = (
+  history: PortfolioState[],
+  basis: MetricBasis = 'unitNav',
+): number => {
   if (history.length === 0) return 0
+
+  if (basis === 'unitNav') {
+    const firstActive = findFirstActiveNavIndex(history)
+    if (firstActive === -1) return 0
+
+    const prevNav = firstActive > 0 ? history[firstActive - 1].unitNav : INITIAL_UNIT_NAV
+    let peak = Number.isFinite(prevNav) && prevNav > 0 ? prevNav : INITIAL_UNIT_NAV
+    let sumSquaredDrawdowns = 0
+
+    for (let i = firstActive; i < history.length; i++) {
+      const val = history[i].unitNav
+      if (!Number.isFinite(val)) continue
+      if (val > peak) {
+        peak = val
+      }
+      if (peak > 0) {
+        const drawdownPct = ((peak - val) / peak) * 100
+        if (Number.isFinite(drawdownPct)) {
+          sumSquaredDrawdowns += drawdownPct * drawdownPct
+        }
+      }
+    }
+
+    const result = Math.sqrt(sumSquaredDrawdowns / (history.length - firstActive))
+    return Number.isFinite(result) ? result : 0
+  }
 
   let peak = 0
   let sumSquaredDrawdowns = 0

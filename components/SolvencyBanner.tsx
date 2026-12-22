@@ -2,7 +2,12 @@ import React from 'react'
 import { SimulationResult } from '../types'
 import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
-import { getBankruptcyDescKey, getBankruptcyReasonLabelKey } from '../services/solvencyBanner'
+import {
+  getBankruptcyDescKey,
+  getBankruptcyReasonLabelKey,
+  getNavWipeoutDate,
+  hasSurvivingNavWipeout,
+} from '../services/solvencyBanner'
 
 interface SolvencyBannerProps {
   results: SimulationResult[]
@@ -19,6 +24,7 @@ export const SolvencyBanner: React.FC<SolvencyBannerProps> = ({ results }) => {
   const survivedCount = evaluated.filter((r) => !r.isBankrupt).length
   const totalCount = evaluated.length
   const hasBankruptcy = bankruptStrategies.length > 0
+  const wipedOutStrategies = results.filter(hasSurvivingNavWipeout)
 
   const worstDrawdown = Math.max(...evaluated.map((r) => r.metrics.maxDrawdown))
   const longestRecovery = Math.max(...evaluated.map((r) => r.metrics.maxRecoveryMonths))
@@ -29,6 +35,23 @@ export const SolvencyBanner: React.FC<SolvencyBannerProps> = ({ results }) => {
     ? Math.max(...leveraged.flatMap((r) => r.history.map((h) => h.ltv)))
     : 0
   const peakBeta = Math.max(...evaluated.flatMap((r) => r.history.map((h) => h.beta)))
+
+  const wipedOutPills = (
+    <div className="flex flex-wrap gap-2 mt-3">
+      {wipedOutStrategies.map((s) => (
+        <span
+          key={s.strategyName}
+          className="inline-flex items-center gap-1.5 bg-white border border-amber-300 text-amber-900 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono tabular-nums"
+        >
+          <span
+            className="w-2 h-2 rounded-full flex-shrink-0"
+            style={{ backgroundColor: s.color }}
+          />
+          {s.strategyName} ({getNavWipeoutDate(s)} · {t('statusNavWipedOut')})
+        </span>
+      ))}
+    </div>
+  )
 
   if (hasBankruptcy) {
     return (
@@ -70,6 +93,17 @@ export const SolvencyBanner: React.FC<SolvencyBannerProps> = ({ results }) => {
                   )
                 })}
               </div>
+              {wipedOutStrategies.length > 0 && (
+                <div
+                  data-testid="solvency-wipeout-notice"
+                  className="mt-4 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3"
+                >
+                  <p className="text-amber-900 text-xs sm:text-sm leading-relaxed">
+                    {t('solvencyWipeoutSubNotice')}
+                  </p>
+                  {wipedOutPills}
+                </div>
+              )}
             </div>
           </div>
 
@@ -102,27 +136,48 @@ export const SolvencyBanner: React.FC<SolvencyBannerProps> = ({ results }) => {
     )
   }
 
+  const hasWipeout = wipedOutStrategies.length > 0
+
   return (
     <section
       data-testid="solvency-banner"
-      className="bg-white border border-slate-200/85 border-l-4 border-l-emerald-600 rounded-2xl p-4 sm:p-5 shadow-card"
+      className={`border border-l-4 rounded-2xl p-4 sm:p-5 shadow-card ${
+        hasWipeout
+          ? 'bg-amber-50/80 border-amber-200/90 border-l-amber-500'
+          : 'bg-white border-slate-200/85 border-l-emerald-600'
+      }`}
     >
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-            <ShieldCheck className="w-5 h-5" />
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+              hasWipeout ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-700'
+            }`}
+          >
+            {hasWipeout ? (
+              <AlertTriangle className="w-5 h-5" />
+            ) : (
+              <ShieldCheck className="w-5 h-5" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <h3 className="text-slate-900 font-bold text-base">{t('solvencyTitle')}</h3>
-              <span className="text-xs font-mono font-semibold text-emerald-700 tabular-nums">
+              <h3 className="text-slate-900 font-bold text-base">
+                {hasWipeout ? t('solvencyWipeoutAlert') : t('solvencyTitle')}
+              </h3>
+              <span
+                className={`text-xs font-mono font-semibold tabular-nums ${
+                  hasWipeout ? 'text-amber-800' : 'text-emerald-700'
+                }`}
+              >
                 {survivedCount}/{totalCount} {t('solvencySurvivedCount')} / 0{' '}
                 {t('solvencyLiquidatedCount')}
               </span>
             </div>
             <p className="text-slate-600 text-xs sm:text-sm mt-1 leading-relaxed">
-              {t('solvencyAllSurvived')}
+              {hasWipeout ? t('solvencyWipeoutDesc') : t('solvencyAllSurvived')}
             </p>
+            {hasWipeout && wipedOutPills}
           </div>
         </div>
 

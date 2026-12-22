@@ -1,7 +1,29 @@
 import { describe, it, expect } from 'vitest'
 import { runBacktest } from '../simulationEngine'
-import { AssetConfig, MarketDataRow } from '../../types'
-import { strategyNoRebalance, strategyRebalance, strategySmart } from '../strategies'
+import {
+  AssetConfig,
+  MarketDataRow,
+  SimulationResult,
+  StrategyFunction,
+  StrategyType,
+} from '../../types'
+import { MARKET_DATA } from '../../constants'
+import { auditSimulationResult } from '../invariants'
+import {
+  calculateAnnualReturns,
+  calculateMaxDrawdown,
+  calculateMaxRecoveryTime,
+  calculateSharpeRatio,
+  calculateUlcerIndex,
+  computeDrawdownSeries,
+  MetricBasis,
+} from '../financeMath'
+import {
+  getStrategyByType,
+  strategyNoRebalance,
+  strategyRebalance,
+  strategySmart,
+} from '../strategies'
 
 const createBaseConfig = (): AssetConfig => ({
   initialCapital: 10000,
@@ -181,6 +203,36 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       // Val QQQ = 10000. Collateral = 5000.
       // Debt = 2000. LTV = 40%
       expect(result.history[0].ltv).toBe(40)
+    })
+
+    it('clamps non-finite LTV overflow (subnormal cashPledgeRatio) to 9999 in engine and auditor', () => {
+      const config = createBaseConfig()
+      config.initialCapital = 10000
+      config.contributionAmount = 0
+      config.qqqWeight = 0
+      config.qldWeight = 0
+      config.leverage = {
+        enabled: true,
+        ltvBasis: 'COLLATERAL',
+        withdrawValue: 1000,
+        withdrawType: 'FIXED',
+        qqqPledgeRatio: 0.7,
+        qldPledgeRatio: 0,
+        cashPledgeRatio: Number.MIN_VALUE, // 5e-324
+        interestRate: 0,
+        inflationRate: 0,
+        maxLtv: 80,
+        interestType: 'CAPITALIZED',
+      }
+      const data = generateMarketData(3)
+      const result = runBacktest(data, strategyNoRebalance, config, 'LtvOverflow')
+
+      expect(Number.isFinite(result.history[0].ltv)).toBe(true)
+      expect(result.history[0].ltv).toBe(9999)
+      expect(result.isBankrupt).toBe(true)
+      expect(result.bankruptcyReason).toBe('LTV_EXCEEDED')
+      expect(result.bankruptcyDate).toBe(data[0].date)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
     })
   })
 
@@ -664,7 +716,9 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       expect(Number.isFinite(result.metrics.sharpeRatio)).toBe(true)
       expect(Number.isFinite(result.metrics.maxDrawdown)).toBe(true)
       expect(Number.isFinite(result.metrics.cagr)).toBe(true)
-      expect(result.metrics.cagr).toBe(0)
+      // First deposit lands at index 1 (QQQ +1%/mo afterwards), so TWR CAGR is the pure price CAGR
+      expect(result.metrics.cagr).toBeCloseTo((Math.pow(1.01, 12) - 1) * 100, 8)
+      expect(result.metrics.maxDrawdown).toBe(0)
       expect(result.metrics.irr).toBeGreaterThan(0)
     })
 
@@ -703,6 +757,421 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       expect(fast.history.map((s) => ({ ...s, events: [] }))).toEqual(
         full.history.map((s) => ({ ...s, events: [] })),
       )
+    })
+  })
+
+  describe('Unit NAV (TWR) accounting', () => {
+    const createCashConfig = (): AssetConfig => ({
+      ...createBaseConfig(),
+      contributionAmount: 0,
+      qqqWeight: 0,
+      qldWeight: 0,
+      contributionQqqWeight: 0,
+      contributionQldWeight: 0,
+    })
+
+    const createQqqConfig = (): AssetConfig => ({
+      ...createBaseConfig(),
+      contributionAmount: 0,
+      qqqWeight: 100,
+      qldWeight: 0,
+      contributionQqqWeight: 100,
+      contributionQldWeight: 0,
+    })
+
+    const enableLeverage = (
+      config: AssetConfig,
+      overrides: Partial<AssetConfig['leverage']>,
+    ): AssetConfig => ({
+      ...config,
+      leverage: {
+        ...config.leverage,
+        enabled: true,
+        withdrawType: 'FIXED',
+        maxLtv: 150,
+        ...overrides,
+      },
+    })
+
+    // One row per price; dates advance monthly from the given start
+    const marketFromPrices = (
+      prices: number[],
+      startYear = 2020,
+      startMonth = 1,
+    ): MarketDataRow[] =>
+      prices.map((price, i) => {
+        const monthOffset = startMonth - 1 + i
+        const year = startYear + Math.floor(monthOffset / 12)
+        const month = (monthOffset % 12) + 1
+        return {
+          date: `${year}-${month.toString().padStart(2, '0')}-01`,
+          qqqClose: price,
+          qqqLow: price,
+          qldClose: price,
+          qldLow: price,
+        }
+      })
+
+    const navOf = (result: SimulationResult): number[] => result.history.map((s) => s.unitNav)
+    const unitsOf = (result: SimulationResult): number[] => result.history.map((s) => s.units)
+
+    const expectClose = (actual: number, expected: number, relTol = 1e-9) => {
+      expect(Math.abs(actual - expected)).toBeLessThanOrEqual(
+        relTol * Math.max(1, Math.abs(expected)),
+      )
+    }
+
+    it('keeps every TWR metric at exactly 0 for 0% cash with monthly withdrawals', () => {
+      const config = createCashConfig()
+      config.initialCapital = 1000000
+      config.contributionAmount = -2000
+      const data = generateMarketData(36)
+      const result = runBacktest(data, strategyNoRebalance, config, 'CashWithdraw')
+
+      expect(result.isBankrupt).toBe(false)
+      for (const state of result.history) {
+        expect(state.unitNav).toBe(1)
+        expect(state.units).toBe(state.totalValue)
+      }
+      expect(result.metrics).toMatchObject({
+        cagr: 0,
+        maxDrawdown: 0,
+        painIndex: 0,
+        worstYearReturn: 0,
+        maxRecoveryMonths: 0,
+        sharpeRatio: 0,
+        calmarRatio: 0,
+      })
+      expect(Math.abs(result.metrics.irr)).toBeLessThanOrEqual(1e-6) // iterative solver tolerance
+      expect(result.metrics.finalBalance).toBe(1000000 - 2000 * 35)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
+    })
+
+    it.each([0, 2000, -2000])(
+      'reports 4%% CAGR and zero Sharpe for 4%% cash with a monthly flow of %d',
+      (flow) => {
+        const config = createCashConfig()
+        config.initialCapital = 1000000
+        config.contributionAmount = flow
+        config.cashYieldAnnual = 4
+        const data = generateMarketData(121)
+        const result = runBacktest(data, strategyNoRebalance, config, 'CashYield')
+
+        expect(result.isBankrupt).toBe(false)
+        expect(result.metrics.sharpeRatio).toBe(0)
+        expect(result.metrics.maxDrawdown).toBe(0)
+        expect(result.metrics.painIndex).toBe(0)
+        expect(result.metrics.maxRecoveryMonths).toBe(0)
+        expect(Math.abs(result.metrics.cagr - 4)).toBeLessThanOrEqual(1e-6)
+        expect(Math.abs(result.metrics.irr - 4)).toBeLessThanOrEqual(1e-6)
+      },
+    )
+
+    const allStrategies: StrategyType[] = [
+      'NO_REBALANCE',
+      'REBALANCE',
+      'SMART',
+      'FLEXIBLE_1',
+      'FLEXIBLE_2',
+    ]
+
+    it.each(allStrategies)(
+      'matches account equity on every metric without external flows (%s)',
+      (strategyType) => {
+        const config = createBaseConfig()
+        config.initialCapital = 250000
+        config.contributionAmount = 0
+        config.qqqWeight = 40
+        config.qldWeight = 40
+        config.cashYieldAnnual = 2
+        config.annualExpenseAmount = 5000
+        config.cashCoverageYears = 5
+        const data = MARKET_DATA.slice(0, 144)
+        const result = runBacktest(data, getStrategyByType(strategyType), config, strategyType)
+
+        expect(result.isBankrupt).toBe(false)
+        for (const state of result.history) {
+          expectClose(state.unitNav, state.totalValue / config.initialCapital)
+        }
+
+        const both = (fn: (basis: MetricBasis) => number): void => {
+          expectClose(fn('unitNav'), fn('totalValue'))
+        }
+        both((basis) => calculateMaxDrawdown(result.history, basis))
+        both((basis) => calculateSharpeRatio(result.history, config.cashYieldAnnual, basis))
+        both((basis) => calculateUlcerIndex(result.history, basis))
+        expect(calculateMaxRecoveryTime(result.history, 'unitNav')).toBe(
+          calculateMaxRecoveryTime(result.history, 'totalValue'),
+        )
+        const navYears = calculateAnnualReturns(result.history, 'unitNav')
+        const equityYears = calculateAnnualReturns(result.history, 'totalValue')
+        expect(navYears.map((y) => y.year)).toEqual(equityYears.map((y) => y.year))
+        navYears.forEach((y, i) => expectClose(y.return, equityYears[i].return))
+
+        expectClose(result.metrics.cagr, result.metrics.irr, 1e-6)
+        expect(result.metrics.maxDrawdown).toBe(calculateMaxDrawdown(result.history, 'unitNav'))
+      },
+    )
+
+    it('freezes NAV before the first yearly deposit and compounds afterwards', () => {
+      const config = createQqqConfig()
+      config.initialCapital = 0
+      config.contributionAmount = 1000
+      config.contributionIntervalMonths = 12
+      config.yearlyContributionMonth = 12
+      const data = marketFromPrices(Array.from({ length: 36 }, (_, i) => 100 * Math.pow(1.01, i)))
+      const result = runBacktest(data, strategyNoRebalance, config, 'YearlyDca')
+
+      expect(navOf(result).slice(0, 12)).toEqual(new Array(12).fill(1))
+      expect(result.history[11].units).toBeCloseTo(1000, 8)
+      expect(result.history[12].unitNav).toBeCloseTo(1.01, 12)
+      expect(result.metrics.cagr).toBeCloseTo((Math.pow(1.01, 12) - 1) * 100, 8)
+      expect(result.metrics.maxDrawdown).toBe(0)
+      // Constant returns: idle months must not add fake 0% samples that create volatility
+      expect(result.metrics.sharpeRatio).toBe(0)
+    })
+
+    it('returns zero metrics when the first deposit lands in the last month or never', () => {
+      const config = createQqqConfig()
+      config.initialCapital = 0
+      config.contributionIntervalMonths = 2
+      const data = marketFromPrices([100, 110, 120])
+
+      for (const amount of [1000, 0]) {
+        config.contributionAmount = amount
+        const result = runBacktest(data, strategyNoRebalance, config, 'LateFunding')
+        expect(result.history[2].totalValue).toBeCloseTo(amount, 8)
+        expect(navOf(result)).toEqual([1, 1, 1])
+        expect(result.metrics).toMatchObject({
+          cagr: 0,
+          sharpeRatio: 0,
+          maxDrawdown: 0,
+          painIndex: 0,
+          maxRecoveryMonths: 0,
+          calmarRatio: 0,
+        })
+      }
+    })
+
+    it.each(['MONTHLY', 'MATURITY', 'CAPITALIZED'] as const)(
+      'treats borrowing as a redemption and loan interest as a loss (%s)',
+      (interestType) => {
+        // Flat prices, 0% interest: borrowing at month 0 and in January must not move NAV
+        const flatConfig = enableLeverage(createQqqConfig(), {
+          withdrawValue: 2000,
+          interestRate: 0,
+          interestType,
+        })
+        const flat = runBacktest(
+          marketFromPrices([100, 100, 100, 100], 2020, 11),
+          strategyNoRebalance,
+          flatConfig,
+          'FlatBorrow',
+        )
+        expect(navOf(flat)).toEqual([1, 1, 1, 1])
+        expect(unitsOf(flat)).toEqual([8000, 8000, 6000, 6000])
+
+        // 12% loan interest on 2,000 debt over 8,000 equity (50% QQQ / 50% cash, 0% yield)
+        const ratedConfig = enableLeverage(
+          { ...createQqqConfig(), qqqWeight: 50 },
+          { withdrawValue: 2000, interestRate: 12, interestType },
+        )
+        const rated = runBacktest(
+          marketFromPrices([100, 100, 110]),
+          strategyNoRebalance,
+          ratedConfig,
+          'RatedBorrow',
+        )
+        const interest = 2000 * (Math.pow(1.12, 1 / 12) - 1)
+        expect(rated.history[1].unitNav).toBeCloseTo((8000 - interest) / 8000, 12)
+
+        // Next month: +10% on 5,000 QQQ, amplified by assets / equity, less that month's interest
+        const prev = rated.history[1]
+        const nextInterest = prev.debtBalance * (Math.pow(1.12, 1 / 12) - 1)
+        expect(rated.history[2].unitNav / prev.unitNav).toBeCloseTo(
+          1 + (500 - nextInterest) / prev.totalValue,
+          12,
+        )
+      },
+    )
+
+    it('zeroes NAV, units and all metrics on Month-0 bankruptcy', () => {
+      const data = generateMarketData(6)
+      const ltvConfig = enableLeverage(createQqqConfig(), { withdrawValue: 9000, maxLtv: 80 })
+      const drainCash: StrategyFunction = (state, row) => ({
+        ...state,
+        date: row.date,
+        cashBalance: -100,
+      })
+
+      const runs = [
+        runBacktest(data, strategyNoRebalance, ltvConfig, 'Month0Ltv'),
+        runBacktest(data, drainCash, createCashConfig(), 'Month0Cash'),
+      ]
+      expect(runs.map((r) => r.bankruptcyReason)).toEqual(['LTV_EXCEEDED', 'NEGATIVE_CASH'])
+      for (const result of runs) {
+        expect(result.bankruptcyDate).toBe(data[0].date)
+        expect(navOf(result)).toEqual(new Array(6).fill(0))
+        expect(unitsOf(result)).toEqual(new Array(6).fill(0))
+        expect(result.metrics).toMatchObject({
+          cagr: -100,
+          maxDrawdown: 100,
+          painIndex: 100,
+          worstYearReturn: -100,
+          calmarRatio: -100,
+          maxRecoveryMonths: 5,
+          sharpeRatio: 0,
+        })
+        expect(computeDrawdownSeries(result.history)).toEqual(new Array(6).fill(-100))
+        expect(calculateAnnualReturns(result.history)[0].return).toBe(-100)
+      }
+    })
+
+    it('zeroes NAV and units from the month of a mid-run bankruptcy for all 3 reasons', () => {
+      const cashConfig = { ...createCashConfig(), initialCapital: 1000, contributionAmount: -400 }
+      const sharesConfig = { ...createQqqConfig(), initialCapital: 1000, contributionAmount: -400 }
+      const ltvConfig = enableLeverage(createQqqConfig(), { withdrawValue: 5000, maxLtv: 80 })
+      const flat = generateMarketData(6)
+      const crash = marketFromPrices([100, 100, 100, 50, 60, 70])
+
+      const runs = [
+        runBacktest(flat, strategyNoRebalance, cashConfig, 'NegativeCash'),
+        runBacktest(flat, strategyNoRebalance, sharesConfig, 'NegativeShares'),
+        runBacktest(crash, strategyNoRebalance, ltvConfig, 'LtvExceeded'),
+      ]
+      expect(runs.map((r) => r.bankruptcyReason)).toEqual([
+        'NEGATIVE_CASH',
+        'NEGATIVE_SHARES',
+        'LTV_EXCEEDED',
+      ])
+      for (const result of runs) {
+        expect(navOf(result)).toEqual([1, 1, 1, 0, 0, 0])
+        expect(unitsOf(result).slice(3)).toEqual([0, 0, 0])
+        // Samples are [0, 0, -1]; the 0 -> 0 months after bankruptcy are skipped
+        const expectedSharpe = (-1 / 3) * 12 * (1 / (Math.sqrt(2 / 9) * Math.sqrt(12)))
+        expect(result.metrics.sharpeRatio).toBeCloseTo(expectedSharpe, 10)
+        expect(result.metrics.calmarRatio).toBe(-100)
+        expect(result.metrics.worstYearReturn).toBe(-100)
+      }
+    })
+
+    it('freezes NAV while a debt-free account is empty and resumes after refunding', () => {
+      // Test-only strategy: withdraw everything at month 2, stay empty, re-deposit 500 at month 5.
+      // External flows here differ from the config calendar, so this run is not audited.
+      const emptyThenRefund: StrategyFunction = (state, row, _config, index) => {
+        const next = { ...state, date: row.date }
+        if (index === 0) next.cashBalance = 1000
+        if (index === 2) next.cashBalance = 0
+        if (index === 5) next.cashBalance = 500
+        return next
+      }
+      const config = createCashConfig()
+      config.initialCapital = 1000
+      config.cashYieldAnnual = 12
+      const result = runBacktest(generateMarketData(8), emptyThenRefund, config, 'Refund')
+
+      const growth = Math.pow(1.12, 1 / 12)
+      const nav = navOf(result)
+      expect(nav[2]).toBeCloseTo(growth ** 2, 12)
+      expect(nav.slice(3, 6)).toEqual([nav[2], nav[2], nav[2]])
+      expect(unitsOf(result).slice(2, 5)).toEqual([0, 0, 0])
+      expect(result.history[5].units).toBeCloseTo(500 / nav[2], 10)
+      expect(nav[7]).toBeCloseTo(growth ** 4, 12)
+      expect(result.metrics.maxDrawdown).toBe(0)
+      // Every active month earns the same rate, so counting an idle month would add volatility
+      expect(result.metrics.sharpeRatio).toBe(0)
+    })
+
+    describe('surviving wipeout (maxLtv = 150)', () => {
+      const expectWipedFrom = (result: SimulationResult, month: number): void => {
+        expect(result.isBankrupt).toBe(false)
+        result.history.forEach((state, i) => {
+          if (i < month) {
+            expect(state.unitNav).toBeGreaterThan(0)
+          } else {
+            expect(state.unitNav).toBe(0)
+            expect(state.units).toBe(0)
+          }
+        })
+        expect(result.metrics.maxDrawdown).toBe(100)
+        expect(result.metrics.cagr).toBe(-100)
+        expect(result.metrics.calmarRatio).toBe(-1)
+        expect(result.metrics.worstYearReturn).toBe(-100)
+      }
+
+      it('wipes out in month 0 and stays at 0 after equity turns positive', () => {
+        const config = enableLeverage(createQqqConfig(), { withdrawValue: 12000 })
+        const data = marketFromPrices([100, 150, 160])
+        const result = runBacktest(data, strategyNoRebalance, config, 'Month0Wipeout')
+
+        expect(result.history[1].totalValue).toBeGreaterThan(0)
+        expectWipedFrom(result, 0)
+        expect(result.metrics.painIndex).toBe(100)
+        expect(result.metrics.maxRecoveryMonths).toBe(2)
+      })
+
+      it('wipes out in the same month as a mid-run borrow', () => {
+        // Borrows 6,000 in Nov and again in Jan (index 2): 10,000 assets vs 12,000 debt
+        const config = enableLeverage(createQqqConfig(), { withdrawValue: 6000 })
+        const data = marketFromPrices([100, 100, 100, 150, 160], 2020, 11)
+        const result = runBacktest(data, strategyNoRebalance, config, 'MidRunWipeout')
+
+        expect(result.history[2].totalValue).toBe(0)
+        expect(result.history[3].totalValue).toBeGreaterThan(0)
+        expectWipedFrom(result, 2)
+      })
+
+      it('wipes out when only the last month reaches zero equity', () => {
+        const config = enableLeverage(createQqqConfig(), { withdrawValue: 6000 })
+        const data = marketFromPrices([100, 100, 100], 2020, 11)
+        const result = runBacktest(data, strategyNoRebalance, config, 'LastMonthWipeout')
+
+        expectWipedFrom(result, 2)
+      })
+
+      it('wipes out on a market crash that leaves equity below zero', () => {
+        const config = enableLeverage(createQqqConfig(), { withdrawValue: 5000 })
+        const data = marketFromPrices([100, 100, 40, 90, 100])
+        const result = runBacktest(data, strategyNoRebalance, config, 'CrashWipeout')
+
+        expect(result.history[3].totalValue).toBeGreaterThan(0)
+        expectWipedFrom(result, 2)
+      })
+
+      it('wipes out NAV when a same-month deposit rescues the account', () => {
+        const config = enableLeverage(createQqqConfig(), { withdrawValue: 5000, maxLtv: 80 })
+        config.contributionAmount = 20000
+        config.contributionIntervalMonths = 2
+        const data = marketFromPrices([100, 100, 40, 50, 60])
+        const result = runBacktest(data, strategyNoRebalance, config, 'RescueDeposit')
+
+        expect(result.history[2].totalValue).toBeCloseTo(19000, 6)
+        expect(result.metrics.finalBalance).toBeGreaterThan(0)
+        expectWipedFrom(result, 2)
+        expect(Number.isFinite(result.metrics.irr)).toBe(true)
+        expect(result.metrics.irr).toBeGreaterThan(-100)
+      })
+    })
+
+    it('produces bit-identical unitNav, units and metrics in fast mode', () => {
+      const config = enableLeverage(createBaseConfig(), {
+        withdrawValue: 300,
+        interestRate: 5,
+        inflationRate: 2,
+        interestType: 'MONTHLY',
+      })
+      const data = MARKET_DATA.slice(0, 60)
+      const [full, fast] = [true, false].map((recordEvents) =>
+        runBacktest(data, strategySmart, config, 'Mode', '#000000', { recordEvents }),
+      )
+      full.history.forEach((state, i) => {
+        expect(Object.is(state.unitNav, fast.history[i].unitNav)).toBe(true)
+        expect(Object.is(state.units, fast.history[i].units)).toBe(true)
+      })
+      expect(new Set(navOf(full)).size).toBeGreaterThan(10)
+      for (const key of Object.keys(full.metrics) as (keyof typeof full.metrics)[]) {
+        expect(Object.is(full.metrics[key], fast.metrics[key])).toBe(true)
+      }
     })
   })
 })

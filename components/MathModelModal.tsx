@@ -25,6 +25,11 @@ export const MathModelModal: React.FC<MathModelModalProps> = ({ onClose }) => {
 
   const metrics = [
     {
+      title: t('math_twr'),
+      expl: t('math_twr_expl'),
+      formula: t('math_twr_formula'),
+    },
+    {
       title: t('math_cagr'),
       expl: t('math_cagr_expl'),
       formula: t('math_cagr_formula'),

@@ -76,6 +76,8 @@ export interface PortfolioState {
   debtBalance: number // New: Track margin loan balance
   accruedInterest: number // New: Simple interest accrued but not yet paid (for MATURITY mode)
   totalValue: number // Net Equity (Assets - Debt)
+  unitNav: number // Time-weighted Unit Net Asset Value (Fund-Unit Method)
+  units: number // Outstanding units (totalValue / unitNav when unitNav > 0)
 
   // Metadata for complex strategies (e.g., Smart Adjust)
   strategyMemory: Record<string, unknown>

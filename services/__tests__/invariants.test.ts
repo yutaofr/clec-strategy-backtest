@@ -55,6 +55,19 @@ const cloneResult = (result: SimulationResult): SimulationResult => ({
   metrics: { ...result.metrics },
 })
 
+const codesOf = (violations: { code: string }[]): string[] => [
+  ...new Set(violations.map((v) => v.code)),
+]
+
+// Volatile multi-year path with drawdowns, so every TWR metric is non-zero
+const generateVolatileData = (months: number): MarketDataRow[] =>
+  generateMarketData(months).map((row, i) => {
+    const wave = 1 + 0.3 * Math.sin(i / 3)
+    const qqqClose = row.qqqClose * wave
+    const qldClose = row.qldClose * wave * wave
+    return { ...row, qqqClose, qqqLow: qqqClose * 0.95, qldClose, qldLow: qldClose * 0.9 }
+  })
+
 const hasCode = (violations: { code: string }[], code: string): boolean =>
   violations.some((v) => v.code === code)
 
@@ -450,5 +463,188 @@ describe('invariants auditor - negative & tampering tests', () => {
     const tamperedBeta = cloneResult(result)
     tamperedBeta.history[0].beta += 0.01
     expect(hasCode(auditSimulationResult(data, config, tamperedBeta), 'BETA_MISMATCH')).toBe(true)
+  })
+
+  describe('Unit NAV (TWR) checks', () => {
+    const createTwrRun = () => {
+      const data = generateVolatileData(30)
+      const config = createBaseConfig()
+      config.contributionAmount = 500
+      config.leverage.enabled = true
+      const result = runBacktest(data, strategyRebalance, config, 'TwrAudit')
+      expect(result.isBankrupt).toBe(false)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
+      return { data, config, result }
+    }
+
+    it('catches a tampered unitNav as TWR_NAV_MISMATCH, including a consistent nav/units rescale', () => {
+      const { data, config, result } = createTwrRun()
+
+      const navTamper = cloneResult(result)
+      navTamper.history[5].unitNav *= 1.0001
+      expect(codesOf(auditSimulationResult(data, config, navTamper))).toContain('TWR_NAV_MISMATCH')
+
+      // units * unitNav still equals totalValue, so only the recursion can expose this one
+      const consistentTamper = cloneResult(result)
+      consistentTamper.history[5].unitNav *= 1.0001
+      consistentTamper.history[5].units /= 1.0001
+      expect(codesOf(auditSimulationResult(data, config, consistentTamper))).toContain(
+        'TWR_NAV_MISMATCH',
+      )
+
+      const baseTamper = cloneResult(result)
+      for (const state of baseTamper.history) {
+        state.unitNav *= 2
+        state.units /= 2
+      }
+      expect(codesOf(auditSimulationResult(data, config, baseTamper))).toContain('TWR_NAV_MISMATCH')
+    })
+
+    it('catches tampered units as TWR_NAV_MISMATCH and UNIT_CONSERVATION', () => {
+      const { data, config, result } = createTwrRun()
+      for (const month of [0, 5]) {
+        const tampered = cloneResult(result)
+        tampered.history[month].units += 1
+        const codes = codesOf(auditSimulationResult(data, config, tampered))
+        expect(codes).toContain('TWR_NAV_MISMATCH')
+        expect(codes).toContain('UNIT_CONSERVATION')
+      }
+    })
+
+    it('catches non-finite and negative unitNav / units', () => {
+      const { data, config, result } = createTwrRun()
+      for (const field of ['unitNav', 'units'] as const) {
+        const nan = cloneResult(result)
+        nan.history[4][field] = Number.NaN
+        expect(codesOf(auditSimulationResult(data, config, nan))).toContain('NON_FINITE')
+
+        const negative = cloneResult(result)
+        negative.history[4][field] = -1
+        expect(codesOf(auditSimulationResult(data, config, negative))).toContain('NEGATIVE_BALANCE')
+      }
+    })
+
+    it('requires zero unitNav / units and full recovery length on bankrupt runs', () => {
+      const data = generateMarketData(6)
+      const config = createBaseConfig()
+      config.leverage.enabled = true
+      config.leverage.withdrawValue = 9000
+      const result = runBacktest(data, strategyNoRebalance, config, 'Month0Bankrupt')
+      expect(result.bankruptcyDate).toBe(data[0].date)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
+
+      for (const field of ['unitNav', 'units'] as const) {
+        for (const month of [0, 3]) {
+          const tampered = cloneResult(result)
+          tampered.history[month][field] = 1
+          expect(codesOf(auditSimulationResult(data, config, tampered))).toEqual([
+            'BANKRUPTCY_ABSORPTION',
+          ])
+        }
+      }
+
+      const recoveryTamper = cloneResult(result)
+      recoveryTamper.metrics.maxRecoveryMonths = 4
+      expect(codesOf(auditSimulationResult(data, config, recoveryTamper))).toEqual([
+        'BANKRUPTCY_ABSORPTION',
+      ])
+    })
+
+    it('passes surviving wipeouts and rejects a NAV that stays frozen or revives', () => {
+      const config = createBaseConfig()
+      config.leverage.enabled = true
+      config.leverage.maxLtv = 150
+      config.leverage.interestRate = 0
+      config.leverage.inflationRate = 0
+      config.cashYieldAnnual = 0
+
+      const buildData = (prices: number[], months: string[]): MarketDataRow[] =>
+        prices.map((price, i) => ({
+          date: months[i],
+          qqqClose: price,
+          qqqLow: price,
+          qldClose: price,
+          qldLow: price,
+        }))
+      const novToMar = ['2020-11-01', '2020-12-01', '2021-01-01', '2021-02-01', '2021-03-01']
+
+      // Second borrow in January exhausts equity
+      config.leverage.withdrawValue = 6000
+      const borrowData = buildData([100, 100, 100, 150, 160], novToMar)
+      const borrowed = runBacktest(borrowData, strategyNoRebalance, config, 'BorrowWipeout')
+      expect(borrowed.isBankrupt).toBe(false)
+      expect(borrowed.history.map((s) => s.unitNav)).toEqual([1, 1, 0, 0, 0])
+      expect(auditSimulationResult(borrowData, config, borrowed)).toEqual([])
+
+      const frozen = cloneResult(borrowed)
+      frozen.history[2].unitNav = 1
+      expect(codesOf(auditSimulationResult(borrowData, config, frozen))).toContain(
+        'TWR_NAV_MISMATCH',
+      )
+      const revived = cloneResult(borrowed)
+      revived.history[4].unitNav = 1
+      revived.history[4].units = revived.history[4].totalValue
+      expect(codesOf(auditSimulationResult(borrowData, config, revived))).toContain(
+        'TWR_NAV_MISMATCH',
+      )
+
+      // Crash wipes equity before a same-month deposit rescues the account
+      const rescueConfig: AssetConfig = {
+        ...config,
+        contributionAmount: 20000,
+        contributionIntervalMonths: 2,
+        leverage: { ...config.leverage, withdrawValue: 5000, maxLtv: 80 },
+      }
+      const rescueData = buildData(
+        [100, 100, 40, 50, 60],
+        ['2020-02-01', '2020-03-01', '2020-04-01', '2020-05-01', '2020-06-01'],
+      )
+      const rescued = runBacktest(rescueData, strategyNoRebalance, rescueConfig, 'Rescue')
+      expect(rescued.isBankrupt).toBe(false)
+      expect(rescued.history.map((s) => s.unitNav)).toEqual([1, 1, 0, 0, 0])
+      expect(auditSimulationResult(rescueData, rescueConfig, rescued)).toEqual([])
+    })
+
+    it('accepts float amplification when equity is tiny next to gross assets', () => {
+      const data = generateVolatileData(12)
+      const config = createBaseConfig()
+      config.initialCapital = 1000000
+      config.leverage.enabled = true
+      config.leverage.maxLtv = 150
+      config.leverage.interestRate = 0
+      config.leverage.withdrawValue = 1000000 - 0.001
+      const result = runBacktest(data, strategyNoRebalance, config, 'ThinEquity')
+      expect(result.isBankrupt).toBe(false)
+      expect(result.history[1].unitNav).toBeGreaterThan(1000)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
+    })
+
+    it.each([
+      'cagr',
+      'maxDrawdown',
+      'sharpeRatio',
+      'painIndex',
+      'maxRecoveryMonths',
+      'worstYearReturn',
+      'calmarRatio',
+    ] as const)('catches a tampered surviving %s as METRIC_MISMATCH only', (metric) => {
+      const { data, config, result } = createTwrRun()
+      expect(result.metrics[metric]).not.toBe(0)
+      const tampered = cloneResult(result)
+      tampered.metrics[metric] += metric === 'maxRecoveryMonths' ? 1 : 1e-4
+      const violations = auditSimulationResult(data, config, tampered)
+      expect(violations).toHaveLength(1)
+      expect(violations[0].code).toBe('METRIC_MISMATCH')
+      expect(violations[0].message).toContain(metric)
+    })
+
+    it('covers unitNav and units in fast-mode parity', () => {
+      const { result } = createTwrRun()
+      for (const field of ['unitNav', 'units'] as const) {
+        const tampered = cloneResult(result)
+        tampered.history[3][field] *= 1 + 1e-12
+        expect(codesOf(assertBitIdenticalFastMode(result, tampered))).toEqual(['FAST_MODE_PARITY'])
+      }
+    })
   })
 })

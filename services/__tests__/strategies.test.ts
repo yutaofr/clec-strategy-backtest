@@ -42,6 +42,8 @@ const mockState: PortfolioState = {
   debtBalance: 0,
   accruedInterest: 0,
   totalValue: 0,
+  unitNav: 1,
+  units: 0,
   strategyMemory: {},
   ltv: 0,
   beta: 0,
@@ -224,6 +226,8 @@ describe('Strategies', () => {
         shares: { QQQ: 50, QLD: 30 }, // QLD value = 30 * 100 = 3,000
         cashBalance: 1000,
         totalValue: 9000,
+        unitNav: 1,
+        units: 9000,
         strategyMemory: {
           currentYear: 2020,
           startQLDVal: 1000,
@@ -253,6 +257,8 @@ describe('Strategies', () => {
         shares: { QQQ: 20, QLD: 40 },
         cashBalance: 5000,
         totalValue: 9000,
+        unitNav: 1,
+        units: 9000,
         strategyMemory: {
           currentYear: 2020,
           startQLDVal: 1000,

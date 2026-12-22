@@ -9,8 +9,21 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { getNavWipeoutDate, hasSurvivingNavWipeout } from '../services/solvencyBanner'
 
 type SortKey = keyof SimulationResult['metrics'] | 'strategyName' | 'isBankrupt'
+
+// Columns that pledge leverage amplifies most
+const LEVERAGE_SENSITIVE_COLUMNS: ReadonlySet<SortKey> = new Set([
+  'cagr',
+  'sharpeRatio',
+  'calmarRatio',
+])
+
+const getStatusRank = (result: SimulationResult): number => {
+  if (result.isBankrupt) return 2
+  return hasSurvivingNavWipeout(result) ? 1 : 0
+}
 
 interface PerformanceTableProps {
   results: SimulationResult[]
@@ -42,8 +55,8 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
         aVal = a.strategyName
         bVal = b.strategyName
       } else if (sortConfig.key === 'isBankrupt') {
-        aVal = a.isBankrupt ? 1 : 0
-        bVal = b.isBankrupt ? 1 : 0
+        aVal = getStatusRank(a)
+        bVal = getStatusRank(b)
       } else {
         aVal = a.metrics[sortConfig.key]
         bVal = b.metrics[sortConfig.key]
@@ -68,7 +81,9 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
     )
   }
 
-  // Risk & Solvency columns lead; Historical Return columns appear on the right as reference
+  const hasLeverage = results.some((r) => r.isLeveraged)
+
+  // Unit NAV (TWR) columns sit left of the divider; account cash-flow columns (IRR, $) sit right
   const columns: { key: SortKey; label: string; align: 'left' | 'right' }[] = [
     { key: 'strategyName', label: t('col_strategy'), align: 'left' },
     { key: 'isBankrupt', label: t('col_status'), align: 'left' },
@@ -78,8 +93,8 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
     { key: 'worstYearReturn', label: t('col_worstYear'), align: 'right' },
     { key: 'calmarRatio', label: t('col_calmar'), align: 'right' },
     { key: 'sharpeRatio', label: t('col_sharpe'), align: 'right' },
-    { key: 'irr', label: t('col_irr'), align: 'right' },
     { key: 'cagr', label: t('col_cagr'), align: 'right' },
+    { key: 'irr', label: t('col_irr'), align: 'right' },
     { key: 'finalBalance', label: t('col_balance'), align: 'right' },
   ]
 
@@ -105,6 +120,23 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
         </span>
       </div>
 
+      <p
+        data-testid="table-basis-legend"
+        className="px-4 sm:px-6 py-2.5 border-b border-slate-100 text-xs text-slate-500 leading-relaxed"
+      >
+        {t('tableBasisLegend')}
+      </p>
+
+      {hasLeverage && (
+        <p
+          data-testid="leverage-twr-hint"
+          className="flex items-start gap-2 px-4 sm:px-6 py-2.5 border-b border-amber-200/70 bg-amber-50/70 text-xs text-amber-900 leading-relaxed"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-700" />
+          <span>{t('leverageTwrTableHint')}</span>
+        </p>
+      )}
+
       <div className="overflow-x-auto custom-scrollbar">
         <table className="w-full text-[13px] text-left border-collapse">
           <thead className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-semibold text-slate-600">
@@ -115,6 +147,11 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                   <th
                     key={col.key}
                     onClick={() => handleSort(col.key)}
+                    title={
+                      hasLeverage && LEVERAGE_SENSITIVE_COLUMNS.has(col.key)
+                        ? t('leverageTwrCardHint')
+                        : undefined
+                    }
                     className={`px-2.5 py-3 cursor-pointer group select-none whitespace-nowrap transition-colors duration-150 hover:text-slate-900 ${
                       col.align === 'right' ? 'text-right' : 'text-left'
                     } ${
@@ -178,6 +215,14 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                         <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{res.bankruptcyDate || t('bankrupt')}</span>
                       </span>
+                    ) : hasSurvivingNavWipeout(res) ? (
+                      <span
+                        title={getNavWipeoutDate(res) ?? undefined}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>{t('statusNavWipedOut')}</span>
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                         <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />
@@ -208,11 +253,11 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                   <td className="px-2.5 py-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
                     {res.metrics.sharpeRatio.toFixed(2)}
                   </td>
-                  <td className="px-2.5 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap border-l border-slate-100">
-                    {res.metrics.irr.toFixed(2)}%
-                  </td>
                   <td className="px-2.5 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
                     {res.metrics.cagr.toFixed(2)}%
+                  </td>
+                  <td className="px-2.5 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap border-l border-slate-100">
+                    {res.metrics.irr.toFixed(2)}%
                   </td>
                   <td className="pl-2.5 pr-4 py-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
                     ${Math.round(res.metrics.finalBalance).toLocaleString()}

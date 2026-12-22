@@ -33,22 +33,27 @@ describe('Flexible Rebalancing Strategies', () => {
     qqqShares: number,
     qldShares: number,
     startQLDVal: number,
-  ): PortfolioState => ({
-    date: '2023-12-01',
-    shares: { QQQ: qqqShares, QLD: qldShares },
-    cashBalance: cash,
-    debtBalance: 0,
-    accruedInterest: 0,
-    totalValue: qqqShares * 100 + qldShares * 100 + cash,
-    strategyMemory: {
-      startQLDVal: startQLDVal,
-      yearInflow: 0,
-      currentYear: 2023,
-    },
-    ltv: 0,
-    beta: 1,
-    events: [],
-  })
+  ): PortfolioState => {
+    const totalValue = qqqShares * 100 + qldShares * 100 + cash
+    return {
+      date: '2023-12-01',
+      shares: { QQQ: qqqShares, QLD: qldShares },
+      cashBalance: cash,
+      debtBalance: 0,
+      accruedInterest: 0,
+      totalValue,
+      unitNav: 1,
+      units: totalValue,
+      strategyMemory: {
+        startQLDVal: startQLDVal,
+        yearInflow: 0,
+        currentYear: 2023,
+      },
+      ltv: 0,
+      beta: 1,
+      events: [],
+    }
+  }
 
   describe('Strategy Flexible 1 (Defensive)', () => {
     it('Low Cash (< Target) + Bull Market: Should sell 1/3 QLD Profit to Cash', () => {
@@ -193,6 +198,8 @@ describe('Flexible Rebalancing Strategies', () => {
         debtBalance: 0,
         accruedInterest: 0,
         totalValue: 0,
+        unitNav: 1,
+        units: 0,
         strategyMemory: {},
         ltv: 0,
         beta: 0,
@@ -224,6 +231,8 @@ describe('Flexible Rebalancing Strategies', () => {
         debtBalance: 0,
         accruedInterest: 0,
         totalValue: 0,
+        unitNav: 1,
+        units: 0,
         strategyMemory: {},
         ltv: 0,
         beta: 0,
@@ -273,6 +282,8 @@ describe('Flexible Rebalancing Strategies', () => {
         debtBalance: 0,
         accruedInterest: 0,
         totalValue: 0,
+        unitNav: 1,
+        units: 0,
         strategyMemory: {},
         ltv: 0,
         beta: 0,

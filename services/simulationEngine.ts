@@ -10,6 +10,8 @@ import {
 } from '../types'
 import {
   ACCOUNTING_EPSILON,
+  INITIAL_UNIT_NAV,
+  NAV_MIN_EQUITY,
   clampPledgeRatio,
   getEffectiveLowPrices,
   getExternalStrategyFlow,
@@ -23,7 +25,47 @@ import {
   calculateAnnualReturns,
   calculateRealValue,
   calculateUlcerIndex,
+  findFirstActiveNavIndex,
 } from './financeMath'
+
+interface UnitNavState {
+  unitNav: number
+  units: number
+}
+
+const WIPED_OUT: UnitNavState = { unitNav: 0, units: 0 }
+
+/**
+ * Month-end Unit NAV (TWR) for a surviving month.
+ * External flows (DCA, withdrawals, pledged borrowing) happen at month end, so only
+ * preFlowEquity / prev.totalValue moves the NAV; flows change units instead.
+ * A NAV of 0 is absorbing: later deposits never revive the original investment.
+ */
+const computeSurvivingUnitNav = (
+  prev: PortfolioState | undefined,
+  preFlowEquity: number,
+  totalValue: number,
+  totalLiability: number,
+): UnitNavState => {
+  // Indebted with no equity left: wiped out this very month (including the first and last month)
+  if (totalValue <= NAV_MIN_EQUITY && totalLiability > 0) return WIPED_OUT
+  if (!prev) return { unitNav: INITIAL_UNIT_NAV, units: totalValue / INITIAL_UNIT_NAV }
+  if (prev.unitNav <= 0) return WIPED_OUT
+
+  if (prev.totalValue <= NAV_MIN_EQUITY) {
+    if (prev.debtBalance + prev.accruedInterest > 0) return WIPED_OUT
+    // Debt-free and empty: nothing was at risk, so the NAV stays frozen
+    return { unitNav: prev.unitNav, units: totalValue / prev.unitNav }
+  }
+
+  // Original equity was lost before any same-month deposit arrived
+  if (preFlowEquity <= 0) return WIPED_OUT
+
+  const unitNav = prev.unitNav * (preFlowEquity / prev.totalValue)
+  const units = totalValue / unitNav
+  if (!Number.isFinite(unitNav) || unitNav <= 0 || !Number.isFinite(units)) return WIPED_OUT
+  return { unitNav, units }
+}
 
 export const runBacktest = (
   marketData: MarketDataRow[],
@@ -72,6 +114,8 @@ export const runBacktest = (
     debtBalance: 0,
     accruedInterest: 0, // Track unpaid simple interest (MATURITY mode)
     totalValue: 0,
+    unitNav: INITIAL_UNIT_NAV,
+    units: 0,
     strategyMemory: {},
     ltv: 0,
     beta: 0,
@@ -110,6 +154,8 @@ export const runBacktest = (
         debtBalance: 0,
         accruedInterest: 0,
         totalValue: 0,
+        unitNav: 0,
+        units: 0,
         strategyMemory: { ...currentState.strategyMemory },
         ltv: 0,
         beta: 0,
@@ -199,6 +245,14 @@ export const runBacktest = (
         }
       }
     }
+
+    // 1b. Value equity at Close before any external flow of this month (TWR numerator).
+    // Same expression order as Phase 4, so a flat month yields a ratio of exactly 1.
+    const preFlowEquity =
+      currentState.shares.QQQ * dataRow.qqqClose +
+      currentState.shares.QLD * dataRow.qldClose +
+      currentState.cashBalance -
+      (currentState.debtBalance + currentState.accruedInterest)
 
     // 2. Execute Investment Strategy (explicit external flow ledger)
     const sharesBeforeStrat = { ...currentState.shares }
@@ -351,12 +405,8 @@ export const runBacktest = (
       const ltvDenominator =
         leverage.ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow
 
-      currentState.ltv =
-        totalLiability <= 0
-          ? 0
-          : ltvDenominator > 0
-            ? (totalLiability / ltvDenominator) * 100
-            : 9999
+      const rawLtv = ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999
+      currentState.ltv = totalLiability <= 0 ? 0 : Number.isFinite(rawLtv) ? rawLtv : 9999
 
       if (currentState.ltv > leverage.maxLtv) {
         isBankrupt = true
@@ -378,6 +428,8 @@ export const runBacktest = (
       currentState.debtBalance = 0
       currentState.accruedInterest = 0
       currentState.totalValue = 0
+      currentState.unitNav = 0
+      currentState.units = 0
       currentState.beta = 0
     } else {
       const qqqValClose = currentState.shares.QQQ * dataRow.qqqClose
@@ -394,6 +446,15 @@ export const runBacktest = (
       } else {
         currentState.beta = 0
       }
+
+      const { unitNav, units } = computeSurvivingUnitNav(
+        history[index - 1],
+        preFlowEquity,
+        currentState.totalValue,
+        totalLiability,
+      )
+      currentState.unitNav = unitNav
+      currentState.units = units
     }
 
     // 5. Record History
@@ -409,24 +470,28 @@ export const runBacktest = (
   const elapsedMonths = Math.max(0, marketData.length - 1)
   const years = elapsedMonths / 12
   const finalState = history[history.length - 1]
-  const initialInv = config.initialCapital
 
   // Merge terminal equity into the last period cash flow
   investorCashFlows[marketData.length - 1] += finalState.totalValue
 
   const isFirstMonthBankruptcy = isBankrupt && bankruptcyDate === marketData[0].date
-  const cagr = isBankrupt
-    ? -100
-    : elapsedMonths === 0
-      ? 0
-      : calculateCAGR(initialInv, finalState.totalValue, years)
+
+  // CAGR uses Unit NAV over the funded period only (idle months before the first deposit excluded)
+  const firstActiveIndex = findFirstActiveNavIndex(history)
+  let cagr = 0
+  if (isBankrupt || finalState.unitNav <= 0) {
+    cagr = -100
+  } else if (firstActiveIndex !== -1) {
+    const activeYears = (history.length - 1 - firstActiveIndex) / 12
+    cagr = calculateCAGR(history[firstActiveIndex].unitNav, finalState.unitNav, activeYears)
+  }
   const irr = isBankrupt
     ? -100
     : elapsedMonths === 0
       ? 0
       : calculateIRRFromCashFlows(investorCashFlows)
   const mdd = isBankrupt ? 100 : calculateMaxDrawdown(history)
-  const calmarRatio = isBankrupt ? -100 : mdd > 0 ? irr / mdd : 0
+  const calmarRatio = isBankrupt ? -100 : mdd > 0 ? cagr / mdd : 0
   const rawSharpe = calculateSharpeRatio(history, config.cashYieldAnnual)
   const sharpeRatio = Number.isFinite(rawSharpe) ? rawSharpe : 0
 

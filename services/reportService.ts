@@ -3,12 +3,17 @@ import autoTable from 'jspdf-autotable'
 import html2canvas from 'html2canvas'
 import { SimulationResult } from '../types'
 import { zpixFont } from './fontData'
+import { getNavWipeoutDate, hasSurvivingNavWipeout } from './solvencyBanner'
+
+type ReportMetricBasis = 'TWR_UNIT_NAV' | 'MWR_CASH_FLOW' | 'ACCOUNT_EQUITY'
 
 interface AIDataItem {
   id: string
   name: string
   leveraged: boolean
   bankrupt: boolean
+  navWipeout: boolean
+  navWipeoutDate: string | null
   metrics: {
     finalBalance: number
     cagr: number
@@ -20,6 +25,31 @@ interface AIDataItem {
     worstYearReturn: number
     maxRecoveryMonths: number
   }
+  metricBasis: Record<keyof AIDataItem['metrics'], ReportMetricBasis>
+}
+
+interface ReportOptions {
+  /** View the growth chart is showing when it is captured; decides its title. */
+  growthMode?: 'equity' | 'nav'
+}
+
+const METRIC_BASIS: AIDataItem['metricBasis'] = {
+  finalBalance: 'ACCOUNT_EQUITY',
+  cagr: 'TWR_UNIT_NAV',
+  irr: 'MWR_CASH_FLOW',
+  maxDrawdown: 'TWR_UNIT_NAV',
+  sharpeRatio: 'TWR_UNIT_NAV',
+  calmarRatio: 'TWR_UNIT_NAV',
+  painIndex: 'TWR_UNIT_NAV',
+  worstYearReturn: 'TWR_UNIT_NAV',
+  maxRecoveryMonths: 'TWR_UNIT_NAV',
+}
+
+const NAV_WIPEOUT_STATUS = 'Equity wiped out (Unit NAV = 0)'
+
+const getStatusLabel = (result: SimulationResult): string => {
+  if (result.isBankrupt) return 'Bankrupt'
+  return hasSurvivingNavWipeout(result) ? NAV_WIPEOUT_STATUS : 'Survived'
 }
 
 // Extend jsPDF type for autotable
@@ -29,7 +59,10 @@ declare module 'jspdf' {
   }
 }
 
-export const generateProfessionalReport = async (results: SimulationResult[]) => {
+export const generateProfessionalReport = async (
+  results: SimulationResult[],
+  options: ReportOptions = {},
+): Promise<void> => {
   const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0))
 
   const doc = new jsPDF('p', 'mm', 'a4')
@@ -44,6 +77,14 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
   const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 15
   let yPos = 20
+
+  const writeWrapped = (text: string, lineHeight: number): void => {
+    const wrapped: string[] = doc.splitTextToSize(text, pageWidth - 2 * margin)
+    wrapped.forEach((line) => {
+      doc.text(line, margin, yPos)
+      yPos += lineHeight
+    })
+  }
 
   // Colors
   const primaryColor: [number, number, number] = [30, 64, 175] // Blue
@@ -93,10 +134,18 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
     `Lowest Max Drawdown: ${lowestDrawdown.strategyName} (${lowestDrawdown.metrics.maxDrawdown.toFixed(2)}%)`,
   ]
 
-  summaryText.forEach((line) => {
-    doc.text(line, margin, yPos)
-    yPos += 5
+  results.filter(hasSurvivingNavWipeout).forEach((r) => {
+    summaryText.push(
+      `${r.strategyName} (${getNavWipeoutDate(r)}): ${NAV_WIPEOUT_STATUS} — current balance does not mean the original investment recovered`,
+    )
   })
+  if (results.some((r) => r.isLeveraged)) {
+    summaryText.push(
+      'Leverage note: pledged borrowing amplifies the TWR-based CAGR, Sharpe and Calmar. Read them together with IRR, Final Balance and LTV.',
+    )
+  }
+
+  summaryText.forEach((line) => writeWrapped(line, 5))
   yPos += 5
 
   await yieldToMain()
@@ -108,15 +157,24 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
   doc.text('Performance Metrics', margin, yPos)
   yPos += 5
 
+  doc.setFontSize(8)
+  doc.setFont(defaultFont, 'normal')
+  doc.setTextColor(...mutedColor)
+  writeWrapped(
+    'TWR columns follow the Unit NAV and exclude the effect of deposits and withdrawals. IRR (MWR) and Final Balance follow the actual account cash flows.',
+    4,
+  )
+
   const tableHeaders = [
     'Strategy',
+    'Status',
     'Final Balance',
-    'CAGR',
-    'IRR',
-    'Max DD',
-    'Sharpe',
-    'Calmar',
-    'Pain Index',
+    'CAGR (TWR)',
+    'IRR (MWR)',
+    'Max DD (TWR)',
+    'Sharpe (TWR)',
+    'Calmar (TWR)',
+    'Pain (TWR)',
   ]
 
   // Map data in chunks if large
@@ -127,6 +185,7 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
     chunk.forEach((r) => {
       tableData.push([
         r.strategyName,
+        getStatusLabel(r),
         `$${Math.round(r.metrics.finalBalance).toLocaleString()}`,
         `${r.metrics.cagr.toFixed(2)}%`,
         `${r.metrics.irr.toFixed(2)}%`,
@@ -161,13 +220,14 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
     },
     columnStyles: {
       0: { fontStyle: 'bold', font: defaultFont },
-      1: { halign: 'right' },
+      1: { halign: 'left' },
       2: { halign: 'right' },
       3: { halign: 'right' },
       4: { halign: 'right' },
       5: { halign: 'right' },
       6: { halign: 'right' },
       7: { halign: 'right' },
+      8: { halign: 'right' },
     },
     margin: { left: margin, right: margin },
   })
@@ -222,8 +282,13 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
   }
 
   // Capture available charts (already await each, yielding internally now)
-  await captureChart('portfolio-growth-chart', 'Portfolio Growth Over Time')
-  await captureChart('drawdown-chart', 'Historical Drawdown')
+  await captureChart(
+    'portfolio-growth-chart',
+    options.growthMode === 'nav'
+      ? 'Portfolio Growth (Unit NAV · TWR)'
+      : 'Portfolio Growth (Account Net Equity)',
+  )
+  await captureChart('drawdown-chart', 'Historical Drawdown (Unit NAV · TWR)')
   await captureChart('beta-chart', 'Portfolio Beta Evolution')
 
   // === AI-READABLE DATA (New Page) ===
@@ -255,6 +320,8 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
         name: r.strategyName,
         leveraged: r.isLeveraged,
         bankrupt: r.isBankrupt,
+        navWipeout: hasSurvivingNavWipeout(r),
+        navWipeoutDate: getNavWipeoutDate(r),
         metrics: {
           finalBalance: r.metrics.finalBalance,
           cagr: r.metrics.cagr,
@@ -266,6 +333,7 @@ export const generateProfessionalReport = async (results: SimulationResult[]) =>
           worstYearReturn: r.metrics.worstYearReturn,
           maxRecoveryMonths: r.metrics.maxRecoveryMonths,
         },
+        metricBasis: METRIC_BASIS,
       })
     })
     await yieldToMain()
