@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { BankruptcyReason, SimulationResult } from '../../types'
-import { dictionaries, SUPPORTED_LANGUAGES } from '../i18n'
-import { getBankruptcyDescKey, getBankruptcyReasonLabelKey } from '../solvencyBanner'
+import { dictionaries, Language, SUPPORTED_LANGUAGES } from '../i18n'
+import {
+  getBankruptcyDescKey,
+  getBankruptcyReasonLabelKey,
+  getNavWipeoutDate,
+  getUnitNavRankable,
+  hasSurvivingNavWipeout,
+} from '../solvencyBanner'
 
 const makeResult = (name: string, bankruptcyReason: BankruptcyReason | null): SimulationResult => ({
   strategyName: name,
@@ -25,6 +31,48 @@ const makeResult = (name: string, bankruptcyReason: BankruptcyReason | null): Si
     inflationRate: 0,
   },
 })
+
+const makeSurvivor = (navs: number[]): SimulationResult => ({
+  ...makeResult('Survivor', null),
+  isBankrupt: false,
+  bankruptcyDate: null,
+  history: navs.map((unitNav, i) => ({
+    date: `2020-0${i + 1}-01`,
+    shares: { QQQ: 0, QLD: 0 },
+    cashBalance: 100,
+    debtBalance: 0,
+    accruedInterest: 0,
+    totalValue: 100,
+    unitNav,
+    units: unitNav > 0 ? 100 / unitNav : 0,
+    strategyMemory: {},
+    ltv: 0,
+    beta: 0,
+    events: [],
+  })),
+})
+
+const TWR_I18N_KEYS = [
+  'twrRiskSectionNote',
+  'twrRatioSectionNote',
+  'tableBasisLegend',
+  'drawdownBasisSubtitle',
+  'annualReturnsBasisSubtitle',
+  'growthModeEquity',
+  'growthModeUnitNav',
+  'portfolioGrowthUnitNav',
+  'unitNavLabel',
+  'cagrBasisChangeNotice',
+  'solvencyWipeoutAlert',
+  'solvencyWipeoutDesc',
+  'solvencyWipeoutSubNotice',
+  'statusNavWipedOut',
+  'leverageTwrCardHint',
+  'leverageTwrTableHint',
+  'math_twr',
+  'math_twr_expl',
+  'math_twr_formula',
+] as const
 
 const NEW_I18N_KEYS = [
   'bankruptcyDescLtv',
@@ -80,10 +128,90 @@ describe('solvencyBanner helpers', () => {
         expect(typeof dict[key], `${lang}.${key} should be a string`).toBe('string')
         expect(dict[key]?.trim().length, `${lang}.${key} should be non-empty`).toBeGreaterThan(0)
       }
-      expect(
-        dict.bankruptcyDesc?.trim().length,
-        `${lang}.bankruptcyDesc preserved`,
-      ).toBeGreaterThan(0)
+      expect(dict.bankruptcyDesc, `${lang}.bankruptcyDesc removed`).toBeUndefined()
     }
+  })
+
+  it('detects a Unit NAV wipeout only on surviving runs and reports its first date', () => {
+    const normal = makeSurvivor([1, 1.2, 0.8])
+    expect(hasSurvivingNavWipeout(normal)).toBe(false)
+    expect(getNavWipeoutDate(normal)).toBeNull()
+
+    const wiped = makeSurvivor([1, 0.4, 0, 0])
+    expect(hasSurvivingNavWipeout(wiped)).toBe(true)
+    expect(getNavWipeoutDate(wiped)).toBe('2020-03-01')
+
+    // Bankrupt runs are reported by the bankruptcy alert instead
+    const bankrupt = { ...wiped, isBankrupt: true, bankruptcyDate: '2020-03-01' }
+    expect(hasSurvivingNavWipeout(bankrupt)).toBe(false)
+    expect(getNavWipeoutDate(bankrupt)).toBeNull()
+  })
+
+  it('provides all Unit NAV copy in every locale', () => {
+    for (const lang of SUPPORTED_LANGUAGES) {
+      for (const key of TWR_I18N_KEYS) {
+        expect(dictionaries[lang][key]?.trim().length ?? 0, `${lang}.${key}`).toBeGreaterThan(0)
+      }
+      expect(dictionaries[lang].bestCagr).toContain('CAGR')
+    }
+  })
+
+  it('keeps every locale on the same set of keys', () => {
+    const englishKeys = Object.keys(dictionaries.en).sort()
+    for (const lang of SUPPORTED_LANGUAGES) {
+      expect(Object.keys(dictionaries[lang]).sort(), lang).toEqual(englishKeys)
+    }
+  })
+
+  it('keeps wiped-out runs out of best-of rankings, unless nothing else is left', () => {
+    const normal = makeSurvivor([1, 0.9, 1.1])
+    const wiped = makeSurvivor([1, 1, 0])
+
+    expect(getUnitNavRankable([wiped, normal])).toEqual([normal])
+    expect(getUnitNavRankable([wiped])).toEqual([wiped])
+    expect(getUnitNavRankable([])).toEqual([])
+  })
+
+  it('describes wipeouts neutrally and states the balance is not a recovery', () => {
+    const labels: Record<Language, string> = {
+      en: 'Equity wiped out (Unit NAV = 0)',
+      fr: 'Fonds propres épuisés (VL = 0)',
+      'zh-CN': '曾穿仓（单位净值已归零）',
+      'zh-TW': '曾穿倉（單位淨值已歸零）',
+    }
+    const notRecovered: Record<Language, string> = {
+      en: 'current balance does not mean the original investment recovered',
+      fr: 'le solde actuel ne signifie pas que l’investissement initial a été récupéré',
+      'zh-CN': '当前余额不代表原有投资已恢复',
+      'zh-TW': '目前餘額不代表原有投資已恢復',
+    }
+    for (const lang of SUPPORTED_LANGUAGES) {
+      const dict = dictionaries[lang]
+      expect(dict.statusNavWipedOut).toBe(labels[lang])
+      expect(dict.solvencyWipeoutDesc.toLowerCase()).toContain(notRecovered[lang].toLowerCase())
+      expect(dict.solvencyWipeoutSubNotice.toLowerCase()).toContain(
+        notRecovered[lang].toLowerCase(),
+      )
+      expect(Object.keys(dict).filter((key) => /recovered/i.test(key))).toEqual([])
+    }
+  })
+
+  it('explains the CAGR basis change and points leveraged users to IRR, balance and LTV', () => {
+    for (const lang of SUPPORTED_LANGUAGES) {
+      const dict = dictionaries[lang]
+      expect(dict.cagrBasisChangeNotice).toMatch(/CAGR/)
+      expect(dict.cagrBasisChangeNotice).toMatch(/TWR/)
+      for (const key of ['leverageTwrCardHint', 'leverageTwrTableHint'] as const) {
+        expect(dict[key]).toMatch(/IRR|TRI/)
+        expect(dict[key]).toMatch(/LTV/)
+      }
+    }
+  })
+
+  it('says withdrawals exceeded holdings for negative-share bankruptcies', () => {
+    expect(dictionaries.en.bankruptcyDescNegativeShares).toContain('cover withdrawals')
+    expect(dictionaries.fr.bankruptcyDescNegativeShares).toContain('couvrir les retraits')
+    expect(dictionaries['zh-CN'].bankruptcyDescNegativeShares).toContain('不足以支付取款')
+    expect(dictionaries['zh-TW'].bankruptcyDescNegativeShares).toContain('不足以支付提款')
   })
 })

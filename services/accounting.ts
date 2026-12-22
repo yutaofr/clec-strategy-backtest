@@ -1,6 +1,8 @@
 import { AssetConfig, MarketDataRow, PortfolioState } from '../types'
 
 export const ACCOUNTING_EPSILON = 1e-6
+export const INITIAL_UNIT_NAV = 1
+export const NAV_MIN_EQUITY = ACCOUNTING_EPSILON
 
 export interface AllocationWeights {
   qqq: number

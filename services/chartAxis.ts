@@ -5,6 +5,19 @@ export interface CleanAxisConfig {
   ticks: number[]
 }
 
+const MAX_STEP_DECIMALS = 12
+
+/** Fewest decimals that represent the tick step exactly, ignoring floating-point noise. */
+export const getStepDecimalPlaces = (step: number): number => {
+  for (let places = 0; places < MAX_STEP_DECIMALS; places++) {
+    if (Math.abs(step - Number(step.toFixed(places))) <= Math.abs(step) * 1e-9) return places
+  }
+  return MAX_STEP_DECIMALS
+}
+
+export const formatUnitNavTick = (val: number, step: number): string =>
+  val === 0 ? '0' : val.toFixed(getStepDecimalPlaces(step))
+
 export const getCleanAxisConfig = (
   minVal: number,
   maxVal: number,
@@ -33,11 +46,12 @@ export const getCleanAxisConfig = (
   const cleanMin = Math.floor(finalMin / cleanStep) * cleanStep
   const cleanMax = Math.ceil(rawMax / cleanStep) * cleanStep
 
+  const stepDecimals = getStepDecimalPlaces(cleanStep)
   const ticks: number[] = []
   let curr = cleanMin
   let safetyCounter = 0
   while (curr <= cleanMax + cleanStep / 10 && safetyCounter < 50) {
-    ticks.push(Number(curr.toFixed(curr < 1 ? 4 : 2)))
+    ticks.push(Number(curr.toFixed(Math.max(stepDecimals, curr < 1 ? 4 : 2))))
     curr += cleanStep
     safetyCounter++
   }

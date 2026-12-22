@@ -190,7 +190,7 @@ export const dictionaries: Record<Language, Translations> = {
     simulationResults: 'Simulation Results',
     comparingPerformance: 'Comparing performance across',
     bestBalance: 'Best Final Balance',
-    bestCagr: 'Best CAGR',
+    bestCagr: 'Best CAGR (TWR)',
     bestIrr: 'Best IRR',
     perspective_return: 'Absolute Return Perspective',
     perspective_risk: 'Risk & Drawdown Perspective',
@@ -205,19 +205,17 @@ export const dictionaries: Record<Language, Translations> = {
     painIndex: 'Pain Index (Ulcer)',
     recoveryMonths: 'months',
     bankruptcyAlert: 'Bankruptcy Alert',
-    bankruptcyDesc:
-      'The following strategies failed adequacy checks (Debt > Max LTV) and were liquidated:',
     bankruptcyDescLtv:
       'The following strategies failed adequacy checks (Debt > Max LTV) and were liquidated:',
     bankruptcyDescNegativeCash:
       'The following strategies ran out of cash (negative cash balance) and were liquidated:',
     bankruptcyDescNegativeShares:
-      'The following strategies depleted share holdings (negative share balance) and were liquidated:',
+      'The following strategies had insufficient holdings in an asset to cover withdrawals and were liquidated:',
     bankruptcyDescMixed: 'The following strategies failed solvency checks and were liquidated:',
     bankruptcyReasonLtv: 'LTV exceeded',
     bankruptcyReasonNegativeCash: 'Negative cash',
     bankruptcyReasonNegativeShares: 'Negative shares',
-    portfolioGrowth: 'Portfolio Growth (Net Equity)',
+    portfolioGrowth: 'Portfolio Growth (Account Net Equity)',
     historicalDrawdown: 'Historical Drawdown',
     cashAllocationAnalysis: 'Cash Allocation Analysis',
     cashAnalysisDesc: 'Visualizing cash drag (left axis) vs absolute cash amount (right axis).',
@@ -233,8 +231,8 @@ export const dictionaries: Record<Language, Translations> = {
       'Weighted average Beta (QQQ=1, QLD=2, Cash=0) relative to Net Equity. Beta > 1 implies leverage.',
     col_strategy: 'Strategy',
     col_balance: 'Balance',
-    col_cagr: 'CAGR',
-    col_irr: 'IRR',
+    col_cagr: 'CAGR (TWR)',
+    col_irr: 'IRR (MWR)',
     col_maxDD: 'Max DD',
     col_sharpe: 'Sharpe',
     col_calmar: 'Calmar',
@@ -260,29 +258,29 @@ export const dictionaries: Record<Language, Translations> = {
     price: 'Price',
     // Math Models
     math_title: 'Performance Math Models',
-    math_cagr: 'CAGR',
+    math_cagr: 'CAGR (TWR)',
     math_cagr_expl:
-      'Compound Annual Growth Rate. Measures the mean annual growth rate of an investment assuming profits are reinvested.',
-    math_cagr_formula: 'CAGR = (End Value / Start Value)^(1/n) - 1',
+      'Compound annual growth of the strategy itself, measured on Unit NAV from the first funded month. Earlier versions used the account balance, so new contributions looked like profit and runs with regular investing showed a higher figure. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
+    math_cagr_formula: 'CAGR = (End NAV / Start NAV)^(1/years) - 1',
     math_irr: 'IRR',
     math_irr_expl:
       'Internal Rate of Return. The discount rate that makes the net present value (NPV) of all cash flows equal to zero. Solved via Newton-Raphson method.',
     math_irr_formula: 'NPV = Σ (CashFlow_t / (1 + IRR)^t) = 0',
     math_dd: 'Max Drawdown',
     math_dd_expl:
-      'The maximum observed loss from a peak to a trough of a portfolio. (Based on account net equity; includes cash inflows/outflows.)',
-    math_dd_formula: 'MaxDD = (Peak Value - Trough Value) / Peak Value',
+      'The largest loss from a peak to a later trough. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
+    math_dd_formula: 'MaxDD = (Peak NAV - Trough NAV) / Peak NAV',
     math_sharpe: 'Sharpe Ratio',
     math_sharpe_expl:
-      'Measures risk-adjusted return. Excess return per unit of deviation. (Based on account net equity; includes cash inflows/outflows.)',
+      'Risk-adjusted return: excess return per unit of volatility, from monthly Unit NAV returns. Returns 0 when monthly volatility is practically zero (σ ≤ 1e-9), as with pure cash. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
-    math_calmar: 'Calmar Ratio (IRR-based)',
+    math_calmar: 'Calmar Ratio (TWR)',
     math_calmar_expl:
-      'Measures return relative to drawdown risk. Using IRR as the numerator accounts for the timing of cash flows, making it more accurate for DCA strategies.',
-    math_calmar_formula: 'Calmar = IRR / Max Drawdown',
+      'Return relative to drawdown risk. Return and drawdown both use Unit NAV, so they stay comparable. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
+    math_calmar_formula: 'Calmar = CAGR (TWR) / Max Drawdown (TWR)',
     math_pain: 'Pain Index (Ulcer)',
     math_pain_expl:
-      "Measures the depth and duration of drawdowns. Unlike Max Drawdown which is a single point, Pain Index captures the 'cumulative stress' of being in a drawdown state. (Based on account net equity; includes cash inflows/outflows.)",
+      "Measures the depth and duration of drawdowns. Unlike Max Drawdown, which is a single point, the Pain Index captures the 'cumulative stress' of being in a drawdown. (Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Drawdown_t^2) / n )',
     // Misc
     done: 'Done',
@@ -348,6 +346,36 @@ export const dictionaries: Record<Language, Translations> = {
     sectionHistoricalReference: 'Historical Return Reference',
     historicalReferenceNote:
       'For historical path verification only. Past returns do not predict future results.',
+    // Unit NAV (TWR) vs account cash flows
+    twrRiskSectionNote:
+      'Based on Unit NAV (TWR): deposits, withdrawals and loan principal do not count as gains or losses; loan interest and leverage effects do.',
+    twrRatioSectionNote:
+      'Based on Unit NAV (TWR): both return and risk exclude external cash flows.',
+    tableBasisLegend:
+      'Left of the divider: Unit NAV (TWR), the strategy itself. Right: account cash flows (IRR, $), what you actually earned.',
+    drawdownBasisSubtitle:
+      'Based on Unit NAV (TWR). Deposits do not hide losses and withdrawals do not create them.',
+    annualReturnsBasisSubtitle: 'Calendar-year returns based on Unit NAV (TWR).',
+    growthModeEquity: 'Account Equity ($)',
+    growthModeUnitNav: 'Unit NAV (TWR)',
+    portfolioGrowthUnitNav: 'Portfolio Growth (Unit NAV · TWR)',
+    unitNavLabel: 'Unit NAV',
+    cagrBasisChangeNotice:
+      'CAGR is now based on Unit NAV (TWR). With regular contributions it is usually lower than before, because the old figure counted newly added money as profit. Compare it with IRR: CAGR shows how the strategy performed, IRR shows the return on your own money including its timing.',
+    solvencyWipeoutAlert: 'Equity Wipeout Warning',
+    solvencyWipeoutDesc:
+      'No strategy was liquidated, but the following ones lost all original equity at some point and their Unit NAV fell to 0. The current balance does not mean the original investment recovered.',
+    solvencyWipeoutSubNotice:
+      'These strategies were not liquidated, but their equity was wiped out. The current balance does not mean the original investment recovered:',
+    statusNavWipedOut: 'Equity wiped out (Unit NAV = 0)',
+    leverageTwrCardHint: 'Amplified by pledge leverage. Also check IRR, final balance and LTV.',
+    leverageTwrTableHint:
+      'Pledge leverage amplifies CAGR (TWR), Sharpe and Calmar. Read them together with IRR, final balance and LTV.',
+    math_twr: 'Unit NAV (TWR)',
+    math_twr_expl:
+      'Works like a fund share that starts at 1. Deposits, withdrawals and pledged borrowing change the number of units, not the NAV. Price moves, cash interest and loan interest change the NAV. If equity is wiped out, the NAV stays at 0 even if later deposits rebuild the balance.',
+    math_twr_formula:
+      'NAV_t = NAV_(t-1) × (Equity_t - F_t) / Equity_(t-1), where F_t = C_t - W_t (deposits minus withdrawals, including loan principal paid out)',
   },
   fr: {
     appTitle: 'Backtesteur QQQ',
@@ -431,7 +459,7 @@ export const dictionaries: Record<Language, Translations> = {
     simulationResults: 'Résultats de Simulation',
     comparingPerformance: 'Comparaison des performances de',
     bestBalance: 'Meilleur Solde Final',
-    bestCagr: 'Meilleur CAGR',
+    bestCagr: 'Meilleur CAGR (TWR)',
     bestIrr: 'Meilleur TRI',
     perspective_return: 'Perspective de Rendement Absolu',
     perspective_risk: 'Perspective de Risque et Drawdown',
@@ -446,20 +474,18 @@ export const dictionaries: Record<Language, Translations> = {
     painIndex: 'Indice de Douleur (Ulcer)',
     recoveryMonths: 'mois',
     bankruptcyAlert: 'Alerte Faillite',
-    bankruptcyDesc:
-      'Les stratégies suivantes ont échoué aux contrôles de solvabilité et ont été liquidées :',
     bankruptcyDescLtv:
       'Les stratégies suivantes ont dépassé le LTV maximal (Dette > LTV Max) et ont été liquidées :',
     bankruptcyDescNegativeCash:
       'Les stratégies suivantes ont épuisé leurs liquidités (solde cash négatif) et ont été liquidées :',
     bankruptcyDescNegativeShares:
-      'Les stratégies suivantes ont épuisé leurs titres (solde de parts négatif) et ont été liquidées :',
+      'Les stratégies suivantes disposaient de positions insuffisantes sur un actif pour couvrir les retraits et ont été liquidées :',
     bankruptcyDescMixed:
       'Les stratégies suivantes ont échoué aux contrôles de solvabilité et ont été liquidées :',
     bankruptcyReasonLtv: 'LTV dépassé',
     bankruptcyReasonNegativeCash: 'Cash négatif',
     bankruptcyReasonNegativeShares: 'Parts négatives',
-    portfolioGrowth: 'Croissance du Portefeuille (Actif Net)',
+    portfolioGrowth: 'Croissance du Portefeuille (Actif Net du Compte)',
     historicalDrawdown: 'Drawdown historique',
     cashAllocationAnalysis: 'Analyse Allocation Cash',
     cashAnalysisDesc: 'Visualisation du cash drag (axe gauche) vs montant absolu (axe droit).',
@@ -475,8 +501,8 @@ export const dictionaries: Record<Language, Translations> = {
       "Beta pondéré moyen (QQQ=1, QLD=2, Cash=0) par rapport à l'actif net. Beta > 1 implique un effet de levier.",
     col_strategy: 'Stratégie',
     col_balance: 'Solde',
-    col_cagr: 'CAGR',
-    col_irr: 'TRI',
+    col_cagr: 'CAGR (TWR)',
+    col_irr: 'TRI (MWR)',
     col_maxDD: 'Max DD',
     col_sharpe: 'Sharpe',
     col_calmar: 'Calmar',
@@ -502,29 +528,29 @@ export const dictionaries: Record<Language, Translations> = {
     price: 'Prix',
     // Math Models
     math_title: 'Modèles Mathématiques',
-    math_cagr: 'CAGR',
+    math_cagr: 'CAGR (TWR)',
     math_cagr_expl:
-      'Taux de croissance annuel composé. Mesure le taux de croissance moyen en supposant le réinvestissement des profits.',
-    math_cagr_formula: 'CAGR = (Valeur Fin / Valeur Début)^(1/n) - 1',
+      "Croissance annuelle composée de la stratégie elle-même, mesurée sur la valeur liquidative depuis le premier mois investi. Les versions précédentes utilisaient le solde du compte : les nouveaux versements passaient pour des gains et le chiffre était plus élevé en cas d'investissement régulier. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
+    math_cagr_formula: 'CAGR = (VL Fin / VL Début)^(1/années) - 1',
     math_irr: 'TRI',
     math_irr_expl:
       "Taux de Rentabilité Interne. Le taux d'actualisation qui rend la VAN de tous les flux de trésorerie nulle. Résolu via Newton-Raphson.",
     math_irr_formula: 'VAN = Σ (Flux_t / (1 + TRI)^t) = 0',
     math_dd: 'Drawdown Max',
     math_dd_expl:
-      "La perte maximale observée d'un sommet à un creux. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)",
-    math_dd_formula: 'MaxDD = (Sommet - Creux) / Sommet',
+      "La perte maximale observée d'un sommet à un creux ultérieur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
+    math_dd_formula: 'MaxDD = (VL Sommet - VL Creux) / VL Sommet',
     math_sharpe: 'Ratio de Sharpe',
     math_sharpe_expl:
-      'Mesure le rendement ajusté au risque. Rendement excédentaire par unité de déviation. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)',
+      'Rendement ajusté au risque : rendement excédentaire par unité de volatilité, à partir des rendements mensuels de la valeur liquidative. Vaut 0 quand la volatilité mensuelle est quasi nulle (σ ≤ 1e-9), par exemple en cash pur. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
     math_sharpe_formula: 'Sharpe = (Rp - Rf) / σp',
-    math_calmar: 'Ratio de Calmar (basé sur le TRI)',
+    math_calmar: 'Ratio de Calmar (TWR)',
     math_calmar_expl:
-      "Mesure le rendement par rapport au risque de retrait. L'utilisation du TRI comme numérateur prend en compte le calendrier des flux de trésorerie.",
-    math_calmar_formula: 'Calmar = TRI / Drawdown Max',
+      'Rendement rapporté au risque de baisse. Le rendement et le drawdown utilisent tous deux la valeur liquidative et restent donc comparables. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
+    math_calmar_formula: 'Calmar = CAGR (TWR) / Drawdown Max (TWR)',
     math_pain: 'Indice de Douleur (Ulcer Index)',
     math_pain_expl:
-      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'. (Calculé sur la valeur nette du compte, flux de trésorerie inclus.)",
+      "Mesure la profondeur et la durée des baisses. Contrairement au Drawdown Max, l'Indice de Douleur capture le 'stress cumulatif'. (Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)",
     math_pain_formula: 'Pain Index = Sqrt( Σ(Baisse_t^2) / n )',
     done: 'Terminé',
     dataRange: 'Plage de données',
@@ -592,6 +618,38 @@ export const dictionaries: Record<Language, Translations> = {
     sectionHistoricalReference: 'Référence de Rendement Historique',
     historicalReferenceNote:
       'Vérification de trajectoire historique uniquement. Les rendements passés ne préjugent pas du futur.',
+    // Unit NAV (TWR) vs account cash flows
+    twrRiskSectionNote:
+      'Basé sur la valeur liquidative (TWR) : versements, retraits et capital emprunté ne comptent ni comme gains ni comme pertes ; les intérêts du prêt et l’effet de levier, si.',
+    twrRatioSectionNote:
+      'Basé sur la valeur liquidative (TWR) : rendement et risque excluent les flux externes.',
+    tableBasisLegend:
+      'À gauche du séparateur : valeur liquidative (TWR), la stratégie elle-même. À droite : flux du compte (TRI, $), ce que vous avez réellement gagné.',
+    drawdownBasisSubtitle:
+      'Basé sur la valeur liquidative (TWR). Les versements ne masquent pas les pertes et les retraits n’en créent pas.',
+    annualReturnsBasisSubtitle:
+      'Rendements par année civile, basés sur la valeur liquidative (TWR).',
+    growthModeEquity: 'Actif net du compte ($)',
+    growthModeUnitNav: 'Valeur liquidative (TWR)',
+    portfolioGrowthUnitNav: 'Croissance du Portefeuille (Valeur Liquidative · TWR)',
+    unitNavLabel: 'Valeur liquidative',
+    cagrBasisChangeNotice:
+      'Le CAGR est désormais calculé sur la valeur liquidative (TWR). Avec des versements réguliers, il est généralement plus bas qu’avant, car l’ancien chiffre comptait l’argent ajouté comme un gain. Comparez-le au TRI : le CAGR montre la performance de la stratégie, le TRI celle de votre argent selon ses dates d’entrée et de sortie.',
+    solvencyWipeoutAlert: 'Alerte : fonds propres épuisés',
+    solvencyWipeoutDesc:
+      'Aucune stratégie n’a été liquidée, mais les suivantes ont perdu tous leurs fonds propres initiaux à un moment donné et leur valeur liquidative est tombée à 0. Le solde actuel ne signifie pas que l’investissement initial a été récupéré.',
+    solvencyWipeoutSubNotice:
+      'Ces stratégies n’ont pas été liquidées, mais leurs fonds propres ont été épuisés. Le solde actuel ne signifie pas que l’investissement initial a été récupéré :',
+    statusNavWipedOut: 'Fonds propres épuisés (VL = 0)',
+    leverageTwrCardHint:
+      'Amplifié par le levier du nantissement. Voir aussi le TRI, le solde final et le LTV.',
+    leverageTwrTableHint:
+      'Le levier du nantissement amplifie le CAGR (TWR), le Sharpe et le Calmar. À lire avec le TRI, le solde final et le LTV.',
+    math_twr: 'Valeur liquidative (TWR)',
+    math_twr_expl:
+      'Fonctionne comme une part de fonds qui démarre à 1. Versements, retraits et emprunts sur nantissement modifient le nombre de parts, pas la VL. Les variations de prix, les intérêts du cash et ceux du prêt modifient la VL. Si les fonds propres sont épuisés, la VL reste à 0 même si des versements ultérieurs reconstituent le solde.',
+    math_twr_formula:
+      'VL_t = VL_(t-1) × (Actif net_t - F_t) / Actif net_(t-1), avec F_t = C_t - W_t (versements moins retraits, capital emprunté versé compris)',
   },
   'zh-CN': {
     appTitle: 'QQQ 回测工具',
@@ -674,7 +732,7 @@ export const dictionaries: Record<Language, Translations> = {
     simulationResults: '模拟结果',
     comparingPerformance: '对比方案数量: ',
     bestBalance: '最高最终余额',
-    bestCagr: '最高年化回报 (CAGR)',
+    bestCagr: '最高年化回报 (CAGR · TWR)',
     bestIrr: '最高内部收益率 (IRR)',
     perspective_return: '绝对收益视角',
     perspective_risk: '风险与回撤视角',
@@ -689,15 +747,14 @@ export const dictionaries: Record<Language, Translations> = {
     painIndex: '痛苦指数 (溃疡指数)',
     recoveryMonths: '个月',
     bankruptcyAlert: '破产警报',
-    bankruptcyDesc: '以下策略未能满足适足率检查 (负债 > Max LTV) 并已被清算：',
     bankruptcyDescLtv: '以下策略未能满足适足率检查 (负债 > Max LTV) 并已被清算：',
     bankruptcyDescNegativeCash: '以下策略现金耗尽（现金余额为负）并已被清算：',
-    bankruptcyDescNegativeShares: '以下策略持仓耗尽（股数余额为负）并已被清算：',
+    bankruptcyDescNegativeShares: '以下策略某项持仓不足以支付取款并已被清算：',
     bankruptcyDescMixed: '以下策略未能通过偿付能力检查并已被清算：',
     bankruptcyReasonLtv: '超出 LTV 上限',
     bankruptcyReasonNegativeCash: '现金为负',
     bankruptcyReasonNegativeShares: '股数为负',
-    portfolioGrowth: '资产增长趋势 (净值)',
+    portfolioGrowth: '资产增长趋势 (账户净资产)',
     historicalDrawdown: '历史回撤',
     cashAllocationAnalysis: '现金仓位分析',
     cashAnalysisDesc: '展示现金拖累比例 (左轴) vs 绝对现金金额 (右轴)。',
@@ -711,8 +768,8 @@ export const dictionaries: Record<Language, Translations> = {
     betaChartDesc: '基于净资产加权的平均 Beta (QQQ=1, QLD=2, 现金=0)。Beta > 1 意味着带有杠杆。',
     col_strategy: '策略',
     col_balance: '余额',
-    col_cagr: '年化回报',
-    col_irr: '内部收益率',
+    col_cagr: '年化 (TWR)',
+    col_irr: '内部收益率 (IRR)',
     col_maxDD: '最大回撤',
     col_sharpe: '夏普比率',
     col_calmar: '卡玛比率',
@@ -738,28 +795,29 @@ export const dictionaries: Record<Language, Translations> = {
     price: '市价',
     // Math Models
     math_title: '绩效指标数学模型',
-    math_cagr: '复合年均增长率 (CAGR)',
-    math_cagr_expl: '假设收益进行再投资的情况下，投资的平均年增长率。不考虑中间的现金流变化。',
-    math_cagr_formula: 'CAGR = (期末价值 / 期初价值)^(1/年数) - 1',
+    math_cagr: '复合年均增长率 (CAGR · TWR)',
+    math_cagr_expl:
+      '策略本身的年化涨幅，从首次入金的月份开始，用单位净值计算。旧版按账户余额计算，会把新投入的本金也当成收益，所以有定投时旧数字偏高。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+    math_cagr_formula: 'CAGR = (期末单位净值 / 期初单位净值)^(1/年数) - 1',
     math_irr: '内部收益率 (IRR)',
     math_irr_expl:
       '考虑了资金进出时间（如定投）的真实回报率。它是使所有现金流的净现值 (NPV) 等于零的折现率，使用牛顿迭代法求解。',
     math_irr_formula: 'NPV = Σ (现金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
     math_dd_expl:
-      '在选定周期内，任一时间点往后推，可能出现的最大账面损失。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
-    math_dd_formula: 'MaxDD = (历史峰值 - 历史谷值) / 历史峰值',
+      '在选定周期内，从某个高点到之后低点的最大跌幅。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+    math_dd_formula: 'MaxDD = (单位净值峰值 - 单位净值谷值) / 单位净值峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
     math_sharpe_expl:
-      '衡量风险调整后的收益。即每承受一单位总风险，可以产生多少超额回报。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
+      '衡量风险调整后的收益，即每承受一单位波动能换来多少超额回报，按单位净值的月度涨跌计算。月度波动几乎为零时（标准差 ≤ 1e-9，例如纯现金）记为 0。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_sharpe_formula: 'Sharpe = (平均回报率 - 无风险利率) / 回报率标准差',
-    math_calmar: '卡玛比率 (基于 IRR)',
+    math_calmar: '卡玛比率 (TWR)',
     math_calmar_expl:
-      '衡量收益与最大回撤风险的比值。使用内部收益率 (IRR) 作为分子，能更准确地衡量包含定投等现金流场景下的真实风险回报比。',
-    math_calmar_formula: 'CalmarRatio = IRR / 最大回撤',
+      '衡量收益与最大回撤风险的比值。收益和回撤都用单位净值计算，口径一致、可以直接比较。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+    math_calmar_formula: 'CalmarRatio = CAGR (TWR) / 最大回撤 (TWR)',
     math_pain: '痛苦指数 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（当前按账户净资产计算，包含定投及取款等现金流影响。）',
+      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_pain_formula: 'Pain Index = √[ Σ(当日回撤%^2) / 样本总数 ]',
     done: '完成',
     dataRange: '数据范围',
@@ -820,6 +878,33 @@ export const dictionaries: Record<Language, Translations> = {
     sectionRiskDiagnostics: '风险暴露与极端回撤诊断',
     sectionHistoricalReference: '历史收益参考',
     historicalReferenceNote: '仅供历史路径复盘参考，历史业绩无法预测或代表未来收益。',
+    // Unit NAV (TWR) vs account cash flows
+    twrRiskSectionNote:
+      '按单位净值 (TWR) 计算：定投、取款和借款本金都不算作盈亏，贷款利息和杠杆影响则计入。',
+    twrRatioSectionNote: '按单位净值 (TWR) 计算：收益和风险都已剔除外部资金进出。',
+    tableBasisLegend:
+      '分隔线左侧：单位净值 (TWR)，看策略本身表现；右侧：账户资金流 (IRR / $)，看你实际赚了多少。',
+    drawdownBasisSubtitle: '按单位净值 (TWR) 计算，定投不会掩盖下跌，取款也不会被当成下跌。',
+    annualReturnsBasisSubtitle: '按单位净值 (TWR) 计算的自然年回报。',
+    growthModeEquity: '账户净资产 ($)',
+    growthModeUnitNav: '单位净值 (TWR)',
+    portfolioGrowthUnitNav: '资产增长趋势 (单位净值 · TWR)',
+    unitNavLabel: '单位净值',
+    cagrBasisChangeNotice:
+      'CAGR 现在按单位净值 (TWR) 计算。有定投时，数字通常比以前低，因为旧算法把后来追加的本金也算成了收益。建议和 IRR 对照看：CAGR 反映策略本身的表现，IRR 反映你的资金按实际进出时间得到的回报。',
+    solvencyWipeoutAlert: '穿仓警示',
+    solvencyWipeoutDesc:
+      '没有策略被清算，但以下策略的原有投资曾经全部亏光，单位净值已归零。当前余额不代表原有投资已恢复。',
+    solvencyWipeoutSubNotice: '以下策略未被清算，但曾经穿仓。当前余额不代表原有投资已恢复：',
+    statusNavWipedOut: '曾穿仓（单位净值已归零）',
+    leverageTwrCardHint: '受质押杠杆放大，请同时查看 IRR、期末余额和 LTV。',
+    leverageTwrTableHint:
+      '质押杠杆会放大年化 (TWR)、夏普比率和卡玛比率，请结合 IRR、期末余额和 LTV 一起看。',
+    math_twr: '单位净值 (TWR)',
+    math_twr_expl:
+      '和基金净值一样，从 1 开始。定投、取款和质押借款只改变份额，不改变净值；价格涨跌、现金利息和贷款利息才改变净值。一旦穿仓，净值会一直保持 0，即使之后入金让余额重新变多。',
+    math_twr_formula:
+      '单位净值_t = 单位净值_(t-1) × (净资产_t - F_t) / 净资产_(t-1)，其中 F_t = C_t - W_t（存入减去取出，取出包含借出的贷款本金）',
   },
   'zh-TW': {
     appTitle: 'QQQ 回測工具',
@@ -902,7 +987,7 @@ export const dictionaries: Record<Language, Translations> = {
     simulationResults: '模擬結果',
     comparingPerformance: '對比方案數量: ',
     bestBalance: '最高最終餘額',
-    bestCagr: '最高年化回報 (CAGR)',
+    bestCagr: '最高年化回報 (CAGR · TWR)',
     bestIrr: '最高內部收益率 (IRR)',
     perspective_return: '絕對收益視角',
     perspective_risk: '風險與回撤視角',
@@ -917,15 +1002,14 @@ export const dictionaries: Record<Language, Translations> = {
     painIndex: '痛苦指數 (潰瘍指數)',
     recoveryMonths: '個月',
     bankruptcyAlert: '破產警報',
-    bankruptcyDesc: '以下策略未能滿足適足率檢查 (負債 > Max LTV) 並已被清算：',
     bankruptcyDescLtv: '以下策略未能滿足適足率檢查 (負債 > Max LTV) 並已被清算：',
     bankruptcyDescNegativeCash: '以下策略現金耗盡（現金餘額為負）並已被清算：',
-    bankruptcyDescNegativeShares: '以下策略持倉耗盡（股數餘額為負）並已被清算：',
+    bankruptcyDescNegativeShares: '以下策略某項持倉不足以支付提款並已被清算：',
     bankruptcyDescMixed: '以下策略未能通過償付能力檢查並已被清算：',
     bankruptcyReasonLtv: '超出 LTV 上限',
     bankruptcyReasonNegativeCash: '現金為負',
     bankruptcyReasonNegativeShares: '股數為負',
-    portfolioGrowth: '資產增長趨勢 (淨值)',
+    portfolioGrowth: '資產增長趨勢 (帳戶淨資產)',
     historicalDrawdown: '歷史回撤',
     cashAllocationAnalysis: '現金倉位分析',
     cashAnalysisDesc: '展示現金拖累比例 (左軸) vs 絕對現金金額 (右軸)。',
@@ -939,8 +1023,8 @@ export const dictionaries: Record<Language, Translations> = {
     betaChartDesc: '基於淨資產加權的平均 Beta (QQQ=1, QLD=2, 現金=0)。Beta > 1 意味著帶有槓桿。',
     col_strategy: '策略',
     col_balance: '餘額',
-    col_cagr: '年化回報',
-    col_irr: '內部收益率',
+    col_cagr: '年化 (TWR)',
+    col_irr: '內部收益率 (IRR)',
     col_maxDD: '最大回撤',
     col_sharpe: '夏普比率',
     col_calmar: '卡瑪比率',
@@ -966,28 +1050,29 @@ export const dictionaries: Record<Language, Translations> = {
     price: '市價',
     // Math Models
     math_title: '績效指標數學模型',
-    math_cagr: '複合年均增長率 (CAGR)',
-    math_cagr_expl: '假設收益進行再投資的情況下，投資的平均年增長率。不考慮中間的現金流變化。',
-    math_cagr_formula: 'CAGR = (期末價值 / 期初價值)^(1/年數) - 1',
+    math_cagr: '複合年均增長率 (CAGR · TWR)',
+    math_cagr_expl:
+      '策略本身的年化漲幅，從首次入金的月份開始，用單位淨值計算。舊版依帳戶餘額計算，會把新投入的本金也當成收益，所以有定投時舊數字偏高。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
+    math_cagr_formula: 'CAGR = (期末單位淨值 / 期初單位淨值)^(1/年數) - 1',
     math_irr: '內部收益率 (IRR)',
     math_irr_expl:
       '考慮了資金進出時間（如定投）的真實回報率。它是使所有現金流的淨現值 (NPV) 等於零的折現率，使用牛頓迭代法求解。',
     math_irr_formula: 'NPV = Σ (現金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
     math_dd_expl:
-      '在選定週期內，任一時間點往後推，可能出現的最大帳面損失。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
-    math_dd_formula: 'MaxDD = (歷史峰值 - 歷史谷值) / 歷史峰值',
+      '在選定週期內，從某個高點到之後低點的最大跌幅。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
+    math_dd_formula: 'MaxDD = (單位淨值峰值 - 單位淨值谷值) / 單位淨值峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
     math_sharpe_expl:
-      '衡量風險調整後的收益。即每承受一單位總風險，可以產生多少超額回報。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
+      '衡量風險調整後的收益，即每承受一單位波動能換來多少超額回報，依單位淨值的月度漲跌計算。月度波動幾乎為零時（標準差 ≤ 1e-9，例如純現金）記為 0。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_sharpe_formula: 'Sharpe = (平均回報率 - 無風險利率) / 回報率標準差',
-    math_calmar: '卡瑪比率 (基於 IRR)',
+    math_calmar: '卡瑪比率 (TWR)',
     math_calmar_expl:
-      '衡量收益與最大回撤風險的比值。使用內部收益率 (IRR) 作為分子，能更準確地衡量包含定投等現金流場景下的真實風險回報比。',
-    math_calmar_formula: 'CalmarRatio = IRR / 最大回撤',
+      '衡量收益與最大回撤風險的比值。收益和回撤都用單位淨值計算，口徑一致、可以直接比較。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
+    math_calmar_formula: 'CalmarRatio = CAGR (TWR) / 最大回撤 (TWR)',
     math_pain: '痛苦指數 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
+      '衡量回撤的深度和持續時間。不同於最大回撤只記錄單點最差情況，痛苦指數捕捉了處於虧損狀態的“累積壓力”。數值越低表示投資過程越平穩舒適。（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     math_pain_formula: 'Pain Index = √[ Σ(當日回撤%^2) / 樣本總數 ]',
     done: '完成',
     dataRange: '數據範圍',
@@ -1048,6 +1133,33 @@ export const dictionaries: Record<Language, Translations> = {
     sectionRiskDiagnostics: '風險暴露與極端回撤診斷',
     sectionHistoricalReference: '歷史收益參考',
     historicalReferenceNote: '僅供歷史路徑覆盤參考，歷史業績無法預測或代表未來收益。',
+    // Unit NAV (TWR) vs account cash flows
+    twrRiskSectionNote:
+      '依單位淨值 (TWR) 計算：定投、提款和借款本金都不算作盈虧，貸款利息和槓桿影響則計入。',
+    twrRatioSectionNote: '依單位淨值 (TWR) 計算：收益和風險都已剔除外部資金進出。',
+    tableBasisLegend:
+      '分隔線左側：單位淨值 (TWR)，看策略本身表現；右側：帳戶資金流 (IRR / $)，看你實際賺了多少。',
+    drawdownBasisSubtitle: '依單位淨值 (TWR) 計算，定投不會掩蓋下跌，提款也不會被當成下跌。',
+    annualReturnsBasisSubtitle: '依單位淨值 (TWR) 計算的自然年回報。',
+    growthModeEquity: '帳戶淨資產 ($)',
+    growthModeUnitNav: '單位淨值 (TWR)',
+    portfolioGrowthUnitNav: '資產增長趨勢 (單位淨值 · TWR)',
+    unitNavLabel: '單位淨值',
+    cagrBasisChangeNotice:
+      'CAGR 現在依單位淨值 (TWR) 計算。有定投時，數字通常比以前低，因為舊算法把後來追加的本金也算成了收益。建議和 IRR 對照看：CAGR 反映策略本身的表現，IRR 反映你的資金依實際進出時間得到的回報。',
+    solvencyWipeoutAlert: '穿倉警示',
+    solvencyWipeoutDesc:
+      '沒有策略被清算，但以下策略的原有投資曾經全部虧光，單位淨值已歸零。目前餘額不代表原有投資已恢復。',
+    solvencyWipeoutSubNotice: '以下策略未被清算，但曾經穿倉。目前餘額不代表原有投資已恢復：',
+    statusNavWipedOut: '曾穿倉（單位淨值已歸零）',
+    leverageTwrCardHint: '受質押槓桿放大，請同時查看 IRR、期末餘額和 LTV。',
+    leverageTwrTableHint:
+      '質押槓桿會放大年化 (TWR)、夏普比率和卡瑪比率，請結合 IRR、期末餘額和 LTV 一起看。',
+    math_twr: '單位淨值 (TWR)',
+    math_twr_expl:
+      '和基金淨值一樣，從 1 開始。定投、提款和質押借款只改變份額，不改變淨值；價格漲跌、現金利息和貸款利息才改變淨值。一旦穿倉，淨值會一直保持 0，即使之後入金讓餘額重新變多。',
+    math_twr_formula:
+      '單位淨值_t = 單位淨值_(t-1) × (淨資產_t - F_t) / 淨資產_(t-1)，其中 F_t = C_t - W_t（存入減去取出，取出包含借出的貸款本金）',
   },
 }
 

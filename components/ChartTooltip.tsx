@@ -10,7 +10,7 @@ interface ChartTooltipProps {
   active?: boolean
   payload?: TooltipEntry[]
   label?: string
-  formatType?: 'currency' | 'percent' | 'number' | 'auto'
+  formatType?: 'currency' | 'percent' | 'number' | 'nav' | 'auto'
 }
 
 export const ChartTooltip: React.FC<ChartTooltipProps> = ({
@@ -38,6 +38,8 @@ export const ChartTooltip: React.FC<ChartTooltipProps> = ({
             formattedValue = `$${val.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
           } else if (formatType === 'percent') {
             formattedValue = `${val.toFixed(2)}%`
+          } else if (formatType === 'nav') {
+            formattedValue = val.toFixed(4)
           } else if (formatType === 'number') {
             formattedValue = val.toFixed(2)
           } else {

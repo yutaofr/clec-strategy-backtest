@@ -52,3 +52,21 @@ export const getBankruptcyDescKey = (bankruptStrategies: SimulationResult[]): Ba
       return 'bankruptcyDescMixed'
   }
 }
+
+/** Date Unit NAV first hit 0 on a run that was never liquidated, or null when it never did. */
+export const getNavWipeoutDate = (result: SimulationResult): string | null => {
+  if (result.isBankrupt) return null
+  return result.history.find((state) => state.unitNav === 0)?.date ?? null
+}
+
+export const hasSurvivingNavWipeout = (result: SimulationResult): boolean =>
+  getNavWipeoutDate(result) !== null
+
+/**
+ * Runs that may win a best-of card on a Unit NAV metric. A late wipeout can still show a short
+ * recovery time or a low Pain Index, so wiped-out runs only rank when nothing else is left.
+ */
+export const getUnitNavRankable = (results: SimulationResult[]): SimulationResult[] => {
+  const intact = results.filter((result) => !hasSurvivingNavWipeout(result))
+  return intact.length > 0 ? intact : results
+}

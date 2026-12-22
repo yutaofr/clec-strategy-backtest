@@ -156,18 +156,26 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({ resu
                     key={state.date}
                     className="bg-white rounded-xl shadow-subtle border border-slate-200/85 overflow-hidden"
                   >
-                    <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-200/75 flex justify-between items-center">
+                    <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-200/75 flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
                       <span className="font-semibold text-sm text-slate-900 font-mono tabular-nums">
                         {state.date}
                       </span>
-                      <div className="text-xs font-medium text-slate-600 tabular-nums">
-                        {t('marginLtv')}:{' '}
-                        <span
-                          className={`font-mono font-semibold ${
-                            state.ltv > 60 ? 'text-red-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          {state.ltv.toFixed(1)}%
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-600 tabular-nums">
+                        <span>
+                          {t('unitNavLabel')}:{' '}
+                          <span className="font-mono font-semibold text-slate-900">
+                            {state.unitNav.toFixed(4)}
+                          </span>
+                        </span>
+                        <span>
+                          {t('marginLtv')}:{' '}
+                          <span
+                            className={`font-mono font-semibold ${
+                              state.ltv > 60 ? 'text-red-600' : 'text-emerald-700'
+                            }`}
+                          >
+                            {state.ltv.toFixed(1)}%
+                          </span>
                         </span>
                       </div>
                     </div>
