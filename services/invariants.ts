@@ -17,29 +17,37 @@ export interface InvariantViolation {
   message: string
 }
 
-const isWithinInvariantTolWithDust = (
+const isWithinEquityDustTol = (
   actual: number,
   expected: number,
   scale: number = 1,
-  extraTol: number = 0,
+  dustTol: number = 0,
 ): boolean => {
   if (
     !Number.isFinite(actual) ||
     !Number.isFinite(expected) ||
     !Number.isFinite(scale) ||
-    !Number.isFinite(extraTol)
+    !Number.isFinite(dustTol)
   ) {
     return false
   }
-  const threshold = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL + extraTol
-  return Math.abs(actual - expected) <= threshold
+  const baseTol = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL
+  const delta = actual - expected
+  // Zero-clamping [-DUST_EPSILON, 0) -> 0 can only shift equity upward
+  return delta >= -baseTol && delta <= baseTol + dustTol
 }
 
 export const isWithinInvariantTol = (
   actual: number,
   expected: number,
   scale: number = 1,
-): boolean => isWithinInvariantTolWithDust(actual, expected, scale, 0)
+): boolean => {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected) || !Number.isFinite(scale)) {
+    return false
+  }
+  const threshold = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL
+  return Math.abs(actual - expected) <= threshold
+}
 
 const VALID_BANKRUPTCY_REASONS: ReadonlySet<BankruptcyReason> = new Set([
   'LTV_EXCEEDED',
@@ -423,11 +431,11 @@ export const auditSimulationResult = (
       })
     }
 
-    // Allow zero-clamping dust bound only for balances that were clamped to 0
+    // Allow upward zero-clamping dust bound only for balances that were clamped to 0
     const dustTol =
       (state.cashBalance === 0 ? DUST_EPSILON : 0) +
-      (state.shares.QQQ === 0 ? DUST_EPSILON * row.qqqClose : 0) +
-      (state.shares.QLD === 0 ? DUST_EPSILON * row.qldClose : 0)
+      (state.shares.QQQ === 0 ? DUST_EPSILON * Math.max(0, row.qqqClose) : 0) +
+      (state.shares.QLD === 0 ? DUST_EPSILON * Math.max(0, row.qldClose) : 0)
 
     // 6. Net worth & liability bridge
     const borrowAmount = computeBorrowAmount(state, row, t, config)
@@ -452,14 +460,14 @@ export const auditSimulationResult = (
           message: `Month-0 accruedInterest (${state.accruedInterest}) !== 0`,
         })
       }
-      if (!isWithinInvariantTolWithDust(state.debtBalance, expectedDebt0, bridgeScale0, dustTol)) {
+      if (!isWithinInvariantTol(state.debtBalance, expectedDebt0, bridgeScale0)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
           message: `Month-0 debtBalance (${state.debtBalance}) !== expected borrow (${expectedDebt0})`,
         })
       }
-      if (!isWithinInvariantTolWithDust(state.totalValue, expectedEquity0, bridgeScale0, dustTol)) {
+      if (!isWithinEquityDustTol(state.totalValue, expectedEquity0, bridgeScale0, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
@@ -529,14 +537,14 @@ export const auditSimulationResult = (
           message: `accruedInterest (${state.accruedInterest}) !== expected (${expectedAccrued}) at month ${t}`,
         })
       }
-      if (!isWithinInvariantTolWithDust(state.debtBalance, expectedDebt, bridgeScale, dustTol)) {
+      if (!isWithinInvariantTol(state.debtBalance, expectedDebt, bridgeScale)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
           message: `debtBalance (${state.debtBalance}) !== expected (${expectedDebt}) at month ${t}`,
         })
       }
-      if (!isWithinInvariantTolWithDust(state.totalValue, expectedEquity, bridgeScale, dustTol)) {
+      if (!isWithinEquityDustTol(state.totalValue, expectedEquity, bridgeScale, dustTol)) {
         violations.push({
           code: 'NET_WORTH_BRIDGE',
           monthIndex: t,
