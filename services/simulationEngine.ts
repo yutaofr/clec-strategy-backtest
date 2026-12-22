@@ -351,12 +351,8 @@ export const runBacktest = (
       const ltvDenominator =
         leverage.ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow
 
-      currentState.ltv =
-        totalLiability <= 0
-          ? 0
-          : ltvDenominator > 0
-            ? (totalLiability / ltvDenominator) * 100
-            : 9999
+      const rawLtv = ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999
+      currentState.ltv = totalLiability <= 0 ? 0 : Number.isFinite(rawLtv) ? rawLtv : 9999
 
       if (currentState.ltv > leverage.maxLtv) {
         isBankrupt = true

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { runBacktest } from '../simulationEngine'
 import { AssetConfig, MarketDataRow } from '../../types'
+import { auditSimulationResult } from '../invariants'
 import { strategyNoRebalance, strategyRebalance, strategySmart } from '../strategies'
 
 const createBaseConfig = (): AssetConfig => ({
@@ -181,6 +182,36 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       // Val QQQ = 10000. Collateral = 5000.
       // Debt = 2000. LTV = 40%
       expect(result.history[0].ltv).toBe(40)
+    })
+
+    it('clamps non-finite LTV overflow (subnormal cashPledgeRatio) to 9999 in engine and auditor', () => {
+      const config = createBaseConfig()
+      config.initialCapital = 10000
+      config.contributionAmount = 0
+      config.qqqWeight = 0
+      config.qldWeight = 0
+      config.leverage = {
+        enabled: true,
+        ltvBasis: 'COLLATERAL',
+        withdrawValue: 1000,
+        withdrawType: 'FIXED',
+        qqqPledgeRatio: 0.7,
+        qldPledgeRatio: 0,
+        cashPledgeRatio: Number.MIN_VALUE, // 5e-324
+        interestRate: 0,
+        inflationRate: 0,
+        maxLtv: 80,
+        interestType: 'CAPITALIZED',
+      }
+      const data = generateMarketData(3)
+      const result = runBacktest(data, strategyNoRebalance, config, 'LtvOverflow')
+
+      expect(Number.isFinite(result.history[0].ltv)).toBe(true)
+      expect(result.history[0].ltv).toBe(9999)
+      expect(result.isBankrupt).toBe(true)
+      expect(result.bankruptcyReason).toBe('LTV_EXCEEDED')
+      expect(result.bankruptcyDate).toBe(data[0].date)
+      expect(auditSimulationResult(data, config, result)).toEqual([])
     })
   })
 

@@ -145,7 +145,8 @@ const computeExpectedLtv = (
     qqqValLow * qqqPledge + state.cashBalance * cashPledge + qldValLow * qldPledge
 
   const denominator = basis === 'COLLATERAL' ? collateralLow : totalAssetsLow
-  return denominator > 0 ? (totalLiability / denominator) * 100 : 9999
+  const rawLtv = denominator > 0 ? (totalLiability / denominator) * 100 : 9999
+  return Number.isFinite(rawLtv) ? rawLtv : 9999
 }
 
 const checkFiniteMetrics = (result: SimulationResult, violations: InvariantViolation[]): void => {
