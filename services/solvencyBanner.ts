@@ -52,3 +52,12 @@ export const getBankruptcyDescKey = (bankruptStrategies: SimulationResult[]): Ba
       return 'bankruptcyDescMixed'
   }
 }
+
+/** Date Unit NAV first hit 0 on a run that was never liquidated, or null when it never did. */
+export const getNavWipeoutDate = (result: SimulationResult): string | null => {
+  if (result.isBankrupt) return null
+  return result.history.find((state) => state.unitNav === 0)?.date ?? null
+}
+
+export const hasSurvivingNavWipeout = (result: SimulationResult): boolean =>
+  getNavWipeoutDate(result) !== null

@@ -86,19 +86,28 @@ describe('i18n dictionaries for balance sheet and risk scope disclosure', () => 
     }
   })
 
-  it('discloses account-equity and cashflow scope on math_dd_expl, math_sharpe_expl, and math_pain_expl across all supported languages', () => {
+  it('discloses the Unit NAV (TWR) basis on every math model that uses it, in all languages', () => {
     const expectedDisclosures: Record<(typeof SUPPORTED_LANGUAGES)[number], string> = {
-      en: '(Based on account net equity; includes cash inflows/outflows.)',
-      fr: '(Calculé sur la valeur nette du compte, flux de trésorerie inclus.)',
-      'zh-CN': '（当前按账户净资产计算，包含定投及取款等现金流影响。）',
-      'zh-TW': '（目前依帳戶淨資產計算，包含定投與提款等現金流影響。）',
+      en: '(Based on Unit NAV, TWR; excludes deposits, withdrawals and borrowing.)',
+      fr: '(Calculé sur la valeur liquidative, TWR, hors versements, retraits et emprunts.)',
+      'zh-CN': '（按单位净值 TWR 计算，已剔除定投、取款和借款的影响。）',
+      'zh-TW': '（依單位淨值 TWR 計算，已剔除定投、提款和借款的影響。）',
     }
 
     for (const lang of SUPPORTED_LANGUAGES) {
-      const note = expectedDisclosures[lang]
-      expect(dictionaries[lang].math_dd_expl).toContain(note)
-      expect(dictionaries[lang].math_sharpe_expl).toContain(note)
-      expect(dictionaries[lang].math_pain_expl).toContain(note)
+      const dict = dictionaries[lang]
+      for (const key of [
+        'math_cagr_expl',
+        'math_dd_expl',
+        'math_sharpe_expl',
+        'math_calmar_expl',
+        'math_pain_expl',
+      ]) {
+        expect(dict[key], `${lang}.${key}`).toContain(expectedDisclosures[lang])
+      }
+      expect(dict.math_twr).toContain('TWR')
+      expect(dict.math_calmar_formula).toContain('CAGR (TWR)')
+      expect(dict.math_sharpe_expl).toContain('1e-9')
     }
   })
 })
