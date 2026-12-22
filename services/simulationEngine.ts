@@ -1,14 +1,22 @@
 import {
   AssetConfig,
+  BankruptcyReason,
+  FinancialEvent,
   MarketDataRow,
   PortfolioState,
+  SimulationOptions,
   SimulationResult,
   StrategyFunction,
-  FinancialEvent,
 } from '../types'
 import {
+  ACCOUNTING_EPSILON,
+  clampPledgeRatio,
+  getEffectiveLowPrices,
+  getExternalStrategyFlow,
+} from './accounting'
+import {
   calculateCAGR,
-  calculateIRR,
+  calculateIRRFromCashFlows,
   calculateMaxDrawdown,
   calculateSharpeRatio,
   calculateMaxRecoveryTime,
@@ -23,8 +31,38 @@ export const runBacktest = (
   config: AssetConfig,
   strategyName: string,
   color: string = '#000000',
+  options?: SimulationOptions,
 ): SimulationResult => {
+  const inflationRate = config.leverage?.inflationRate || 0
+
+  if (marketData.length === 0) {
+    return {
+      strategyName,
+      color,
+      isLeveraged: Boolean(config.leverage?.enabled),
+      history: [],
+      isBankrupt: false,
+      bankruptcyDate: null,
+      bankruptcyReason: null,
+      metrics: {
+        finalBalance: 0,
+        cagr: 0,
+        maxDrawdown: 0,
+        sharpeRatio: 0,
+        irr: 0,
+        realFinalBalance: 0,
+        worstYearReturn: 0,
+        maxRecoveryMonths: 0,
+        calmarRatio: 0,
+        painIndex: 0,
+        inflationRate,
+      },
+    }
+  }
+
+  const recordEvents = options?.recordEvents ?? true
   const history: PortfolioState[] = []
+  const investorCashFlows = new Array<number>(marketData.length).fill(0)
 
   // Initial empty state
   let currentState: PortfolioState = {
@@ -32,7 +70,7 @@ export const runBacktest = (
     shares: { QQQ: 0, QLD: 0 },
     cashBalance: 0,
     debtBalance: 0,
-    accruedInterest: 0, // NEW: Track unpaid simple interest
+    accruedInterest: 0, // Track unpaid simple interest (MATURITY mode)
     totalValue: 0,
     strategyMemory: {},
     ltv: 0,
@@ -42,12 +80,12 @@ export const runBacktest = (
 
   const monthlyCashYieldRate = Math.pow(1 + config.cashYieldAnnual / 100, 1 / 12) - 1
 
-  // Debt settings
+  // Debt settings with clamped pledge ratios [0, 1]
   const leverage = {
     ...config.leverage,
-    qqqPledgeRatio: config.leverage?.qqqPledgeRatio ?? 0.7,
-    qldPledgeRatio: config.leverage?.qldPledgeRatio ?? 0.0,
-    cashPledgeRatio: config.leverage?.cashPledgeRatio ?? 0.95,
+    qqqPledgeRatio: clampPledgeRatio(config.leverage?.qqqPledgeRatio, 0.7),
+    qldPledgeRatio: clampPledgeRatio(config.leverage?.qldPledgeRatio, 0.0),
+    cashPledgeRatio: clampPledgeRatio(config.leverage?.cashPledgeRatio, 0.95),
     ltvBasis: config.leverage?.ltvBasis ?? 'TOTAL_ASSETS',
   }
 
@@ -57,6 +95,7 @@ export const runBacktest = (
 
   let isBankrupt = false
   let bankruptcyDate: string | null = null
+  let bankruptcyReason: BankruptcyReason | null = null
 
   for (let index = 0; index < marketData.length; index++) {
     const dataRow = marketData[index]
@@ -66,26 +105,32 @@ export const runBacktest = (
       history.push({
         ...currentState,
         date: dataRow.date,
+        shares: { QQQ: 0, QLD: 0 },
+        cashBalance: 0,
+        debtBalance: 0,
+        accruedInterest: 0,
         totalValue: 0,
-        shares: { ...currentState.shares },
+        strategyMemory: { ...currentState.strategyMemory },
         ltv: 0,
         beta: 0,
-        events: [{ type: 'INFO', description: 'Account Bankrupt' }],
+        events: recordEvents ? [{ type: 'INFO', description: 'Account Bankrupt' }] : [],
       })
       continue
     }
 
     // 1. Banking Logic: Interest Accrual & Debt Service
     if (index > 0) {
-      // Step A: Accrue Interest on Cash
+      // Step A: Accrue full-precision interest on cash
       const interestEarned = currentState.cashBalance * monthlyCashYieldRate
-      if (interestEarned > 0.01) {
+      if (interestEarned > 0) {
         currentState.cashBalance += interestEarned
-        monthEvents.push({
-          type: 'INTEREST_INC',
-          amount: interestEarned,
-          description: `Cash Interest (+${(config.cashYieldAnnual / 12).toFixed(2)}%)`,
-        })
+        if (recordEvents) {
+          monthEvents.push({
+            type: 'INTEREST_INC',
+            amount: interestEarned,
+            description: `Cash Interest (+${(config.cashYieldAnnual / 12).toFixed(2)}%)`,
+          })
+        }
       }
 
       // Step B: Calculate Interest Due on Debt
@@ -95,218 +140,258 @@ export const runBacktest = (
       }
 
       // Step C: Service the Debt
-      // Step C: Service the Debt
       if (interestDue > 0) {
-        const interestType = leverage.interestType || 'CAPITALIZED' // Default to Capitalized (Compound) behavior
+        const interestType = leverage.interestType || 'CAPITALIZED'
 
         if (interestType === 'MONTHLY') {
-          // --- EXISTING BEHAVIOR: Pay from Cash, Capitalize shortfall ---
+          // Pay from Cash, Capitalize shortfall
           if (currentState.cashBalance >= interestDue) {
-            // Scenario: Liquidity Sufficient
             currentState.cashBalance -= interestDue
-            monthEvents.push({
-              type: 'INTEREST_EXP',
-              amount: -interestDue,
-              description: `Loan Interest Paid by Cash`,
-            })
+            if (recordEvents) {
+              monthEvents.push({
+                type: 'INTEREST_EXP',
+                amount: -interestDue,
+                description: 'Loan Interest Paid by Cash',
+              })
+            }
           } else {
-            // Scenario: Liquidity Crunch
             const paidByCash = currentState.cashBalance
             const shortfall = interestDue - currentState.cashBalance
 
-            if (paidByCash > 0) {
+            if (recordEvents && paidByCash > 0) {
               monthEvents.push({
                 type: 'INTEREST_EXP',
                 amount: -paidByCash,
-                description: `Loan Interest Paid by Cash (Partial)`,
+                description: 'Loan Interest Paid by Cash (Partial)',
               })
             }
 
             currentState.cashBalance = 0
             currentState.debtBalance += shortfall
-            monthEvents.push({
-              type: 'DEBT_INC',
-              amount: shortfall,
-              description: `Unpaid Interest Capitalized to Debt`,
-            })
+            if (recordEvents) {
+              monthEvents.push({
+                type: 'DEBT_INC',
+                amount: shortfall,
+                description: 'Unpaid Interest Capitalized to Debt',
+              })
+            }
           }
         } else if (interestType === 'MATURITY') {
-          // --- NEW: Simple Interest, Accrue Separately ---
+          // Simple Interest: Accrue separately
           currentState.accruedInterest += interestDue
-          monthEvents.push({
-            type: 'INTEREST_EXP',
-            amount: 0, // No cash flow
-            description: `Interest Accrued (Not Paid)`,
-          })
+          if (recordEvents) {
+            monthEvents.push({
+              type: 'INTEREST_EXP',
+              amount: 0, // No cash flow
+              description: 'Interest Accrued (Not Paid)',
+            })
+          }
         } else if (interestType === 'CAPITALIZED') {
-          // --- NEW: Compound Interest, Add to Principal ---
+          // Compound Interest: Add to principal
           currentState.debtBalance += interestDue
-          monthEvents.push({
-            type: 'DEBT_INC',
-            amount: interestDue,
-            description: `Interest Capitalized to Debt (Compound)`,
-          })
+          if (recordEvents) {
+            monthEvents.push({
+              type: 'DEBT_INC',
+              amount: interestDue,
+              description: 'Interest Capitalized to Debt (Compound)',
+            })
+          }
         }
       }
     }
 
-    // 2. Execute Investment Strategy
-    // Capture "Deposits" implicitly by checking if cash increased mysteriously before trading?
-    // Actually, strategies usually add cash then buy.
-    // Let's rely on diffing shares/cash after strategy execution.
-
-    // Snapshot before strategy
-    const cashBeforeStrat = currentState.cashBalance
+    // 2. Execute Investment Strategy (explicit external flow ledger)
     const sharesBeforeStrat = { ...currentState.shares }
 
-    currentState = strategyFunc(currentState, dataRow, config, index)
+    currentState = strategyFunc(
+      {
+        ...currentState,
+        shares: { ...currentState.shares },
+        strategyMemory: { ...currentState.strategyMemory },
+        events: [],
+      },
+      dataRow,
+      config,
+      index,
+    )
 
-    // Detect Trades
-    const qqqDiff = currentState.shares.QQQ - sharesBeforeStrat.QQQ
-    const qldDiff = currentState.shares.QLD - sharesBeforeStrat.QLD
+    const externalFlow = getExternalStrategyFlow(dataRow.date, index, config)
+    investorCashFlows[index] -= externalFlow
 
-    // Estimate cost based on close price (trade execution price)
-    if (Math.abs(qqqDiff) > 0.001) {
-      const cost = qqqDiff * dataRow.qqqClose
-      monthEvents.push({
-        type: 'TRADE',
-        amount: -cost,
-        description: `${qqqDiff > 0 ? 'Buy' : 'Sell'} ${Math.abs(qqqDiff).toFixed(2)} QQQ @ ${dataRow.qqqClose.toFixed(2)}`,
-      })
+    if (recordEvents) {
+      if (externalFlow > 0) {
+        monthEvents.push({
+          type: 'DEPOSIT',
+          amount: externalFlow,
+          description: index === 0 ? 'Initial Capital Deposit' : 'Recurring Contribution / Deposit',
+        })
+      } else if (externalFlow < 0) {
+        monthEvents.push({
+          type: 'WITHDRAW',
+          amount: externalFlow,
+          description: 'Recurring Withdrawal',
+        })
+      }
+
+      const qqqDiff = currentState.shares.QQQ - sharesBeforeStrat.QQQ
+      const qldDiff = currentState.shares.QLD - sharesBeforeStrat.QLD
+
+      if (Math.abs(qqqDiff) > 0.001) {
+        const cost = qqqDiff * dataRow.qqqClose
+        monthEvents.push({
+          type: 'TRADE',
+          amount: -cost,
+          description: `${qqqDiff > 0 ? 'Buy' : 'Sell'} ${Math.abs(qqqDiff).toFixed(2)} QQQ @ ${dataRow.qqqClose.toFixed(2)}`,
+        })
+      }
+      if (Math.abs(qldDiff) > 0.001) {
+        const cost = qldDiff * dataRow.qldClose
+        monthEvents.push({
+          type: 'TRADE',
+          amount: -cost,
+          description: `${qldDiff > 0 ? 'Buy' : 'Sell'} ${Math.abs(qldDiff).toFixed(2)} QLD @ ${dataRow.qldClose.toFixed(2)}`,
+        })
+      }
     }
-    if (Math.abs(qldDiff) > 0.001) {
-      const cost = qldDiff * dataRow.qldClose
-      monthEvents.push({
-        type: 'TRADE',
-        amount: -cost,
-        description: `${qldDiff > 0 ? 'Buy' : 'Sell'} ${Math.abs(qldDiff).toFixed(2)} QLD @ ${dataRow.qldClose.toFixed(2)}`,
-      })
-    }
 
-    // Detect DCA Deposit (Approximation: If we bought shares but cash didn't drop by full amount, or cash increased)
-    // Net flow = (Cash_End - Cash_Start) + Cost_Of_Buys
-    // If Net flow > 0, that's external deposit.
-    const netTradeCost = qqqDiff * dataRow.qqqClose + qldDiff * dataRow.qldClose
-    const impliedCashFlow = currentState.cashBalance - cashBeforeStrat + netTradeCost
-
-    // Small epsilon for float errors
-    if (impliedCashFlow > 1.0) {
-      monthEvents.push({
-        type: 'DEPOSIT',
-        amount: impliedCashFlow,
-        description: 'Recurring Contribution / Deposit',
-      })
-    }
-
-    // 3. Leverage / Pledging Logic (Borrowing & Risk Check)
+    // 3. Leverage / Pledging Logic (Borrowing on Close, Solvency on Effective Low)
     if (leverage.enabled) {
-      const currentMonth = parseInt(dataRow.date.substring(5, 7)) - 1
+      const currentMonth = parseInt(dataRow.date.substring(5, 7), 10) - 1
 
-      // Use LOW prices for conservative valuation (margin call assessment)
-      const qqqValue = currentState.shares.QQQ * dataRow.qqqLow
-      const qldValue = currentState.shares.QLD * dataRow.qldLow
-      const cashValue = currentState.cashBalance
-      const totalAssetValue = qqqValue + qldValue + cashValue
-
-      const effectiveCollateral =
-        qqqValue * leverage.qqqPledgeRatio +
-        cashValue * leverage.cashPledgeRatio +
-        qldValue * leverage.qldPledgeRatio
+      // Close prices for borrowing base
+      const qqqValClose = currentState.shares.QQQ * dataRow.qqqClose
+      const qldValClose = currentState.shares.QLD * dataRow.qldClose
+      const cashVal = currentState.cashBalance
+      const totalAssetsClose = qqqValClose + qldValClose + cashVal
+      const effectiveCollateralClose =
+        qqqValClose * leverage.qqqPledgeRatio +
+        cashVal * leverage.cashPledgeRatio +
+        qldValClose * leverage.qldPledgeRatio
 
       // Withdrawal Logic: Trigger on the very first month (Index 0) OR every January
-      // Previously: if (currentMonth === 0 && index > 0 && effectiveCollateral > 0)
       const isWithdrawalTiming = index === 0 || currentMonth === 0
 
-      if (isWithdrawalTiming && effectiveCollateral > 0) {
+      if (isWithdrawalTiming && effectiveCollateralClose > 0) {
         let borrowAmount = 0
         if (leverage.withdrawType === 'PERCENT') {
-          borrowAmount = totalAssetValue * (leverage.withdrawValue / 100)
+          borrowAmount = Math.max(0, totalAssetsClose) * (leverage.withdrawValue / 100)
         } else {
-          // Fixed Amount withdrawal with Inflation adjustment
-          // Formula: Borrow = InitialFixed * (1 + inflation)^n
-          // n = Years passed.
-          // Index 0 (Month 1, Year 1) -> n=0 -> Base Amount
-          // Index 12 (Month 1, Year 2) -> n=1 -> Base * (1+inf)
           const yearsPassed = Math.floor(index / 12)
-          const inflationFactor = Math.pow(1 + (leverage.inflationRate || 0) / 100, yearsPassed)
+          const inflationFactor = Math.pow(1 + inflationRate / 100, yearsPassed)
           borrowAmount = leverage.withdrawValue * inflationFactor
         }
 
         if (borrowAmount > 0) {
           currentState.debtBalance += borrowAmount
-          monthEvents.push({
-            type: 'WITHDRAW',
-            amount: -borrowAmount,
-            description:
-              index === 0 ? `Initial Loan Withdrawal` : `Annual Living Expense Withdrawal`,
-          })
-          monthEvents.push({
-            type: 'DEBT_INC',
-            amount: borrowAmount,
-            description: `Borrowing increased for withdrawal`,
-          })
+          investorCashFlows[index] += borrowAmount
+          if (recordEvents) {
+            monthEvents.push({
+              type: 'WITHDRAW',
+              amount: -borrowAmount,
+              description:
+                index === 0 ? 'Initial Loan Withdrawal' : 'Annual Living Expense Withdrawal',
+            })
+            monthEvents.push({
+              type: 'DEBT_INC',
+              amount: borrowAmount,
+              description: 'Borrowing increased for withdrawal',
+            })
+          }
         }
       }
 
-      // Solvency Check
-      if (effectiveCollateral > 0) {
-        const totalLiability = currentState.debtBalance + currentState.accruedInterest
-        const ltvDenominator =
-          leverage.ltvBasis === 'COLLATERAL' ? effectiveCollateral : totalAssetValue
+      // Solvency Check using conservative effective LOW prices = min(low, close)
+      const { qqqLow, qldLow } = getEffectiveLowPrices(dataRow)
+      const qqqValLow = currentState.shares.QQQ * qqqLow
+      const qldValLow = currentState.shares.QLD * qldLow
+      const totalAssetsLow = qqqValLow + qldValLow + currentState.cashBalance
+      const effectiveCollateralLow =
+        qqqValLow * leverage.qqqPledgeRatio +
+        currentState.cashBalance * leverage.cashPledgeRatio +
+        qldValLow * leverage.qldPledgeRatio
 
-        // If basis is Collateral, we divide by Effective Collateral.
-        // If basis is Total Assets, we divide by Total Assets.
+      const totalLiability = currentState.debtBalance + currentState.accruedInterest
+      const ltvDenominator =
+        leverage.ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow
 
-        currentState.ltv = ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999
-      } else {
-        currentState.ltv = currentState.debtBalance + currentState.accruedInterest > 0 ? 9999 : 0
-      }
+      currentState.ltv =
+        totalLiability <= 0
+          ? 0
+          : ltvDenominator > 0
+            ? (totalLiability / ltvDenominator) * 100
+            : 9999
 
-      // Trigger Bankruptcy if Debt exceeds the safety limit (maxLtv) of the Collateral
-      // Example: maxLtv is 100%. If Debt > Collateral Value, game over.
       if (currentState.ltv > leverage.maxLtv) {
         isBankrupt = true
         bankruptcyDate = dataRow.date
-        currentState.totalValue = 0
-        monthEvents.push({
-          type: 'INFO',
-          description: `!!! MARGIN CALL / LIQUIDATION (LTV: ${currentState.ltv.toFixed(1)}%) !!!`,
-        })
+        bankruptcyReason = 'LTV_EXCEEDED'
+        if (recordEvents) {
+          monthEvents.push({
+            type: 'INFO',
+            description: `!!! MARGIN CALL / LIQUIDATION (LTV: ${currentState.ltv.toFixed(1)}%) !!!`,
+          })
+        }
       }
     }
 
-    // New: Check for Negative Cash Bankruptcy
-    // If cash balance is negative (with small epsilon for float errors), backtest fails.
-    if (!isBankrupt && currentState.cashBalance < -0.01) {
-      isBankrupt = true
-      bankruptcyDate = dataRow.date
-      currentState.totalValue = 0
-      monthEvents.push({
-        type: 'INFO',
-        description: `!!! BANKRUPTCY: Negative Cash Balance (${currentState.cashBalance.toFixed(2)}) !!!`,
-      })
+    // End-of-month negative cash check (with dust clamping)
+    if (!isBankrupt) {
+      if (currentState.cashBalance < -ACCOUNTING_EPSILON) {
+        isBankrupt = true
+        bankruptcyDate = dataRow.date
+        bankruptcyReason = 'NEGATIVE_CASH'
+        if (recordEvents) {
+          monthEvents.push({
+            type: 'INFO',
+            description: `!!! BANKRUPTCY: Negative Cash Balance (${currentState.cashBalance.toFixed(2)}) !!!`,
+          })
+        }
+      } else if (currentState.cashBalance < 0) {
+        currentState.cashBalance = 0
+      }
     }
 
-    // 4. Update Net Value & Risk Metrics
+    // End-of-month negative shares check (with dust clamping)
     if (!isBankrupt) {
-      // Use LOW prices for conservative net value calculation
-      const qqqVal = currentState.shares.QQQ * dataRow.qqqLow
-      const qldVal = currentState.shares.QLD * dataRow.qldLow
-      const cashVal = currentState.cashBalance
+      if (
+        currentState.shares.QQQ < -ACCOUNTING_EPSILON ||
+        currentState.shares.QLD < -ACCOUNTING_EPSILON
+      ) {
+        isBankrupt = true
+        bankruptcyDate = dataRow.date
+        bankruptcyReason = 'NEGATIVE_SHARES'
+        if (recordEvents) {
+          monthEvents.push({
+            type: 'INFO',
+            description: `!!! BANKRUPTCY: Negative Share Balance (QQQ: ${currentState.shares.QQQ.toFixed(6)}, QLD: ${currentState.shares.QLD.toFixed(6)}) !!!`,
+          })
+        }
+      } else {
+        if (currentState.shares.QQQ < 0) currentState.shares.QQQ = 0
+        if (currentState.shares.QLD < 0) currentState.shares.QLD = 0
+      }
+    }
 
-      const assets = qqqVal + qldVal + cashVal
-      // Net Equity = Assets - Principal Debt - Accrued Simple Interest
-      currentState.totalValue = Math.max(
-        0,
-        assets - currentState.debtBalance - currentState.accruedInterest,
-      )
+    // 4. Liquidation or Book Valuation (at Close prices)
+    if (isBankrupt) {
+      currentState.shares = { QQQ: 0, QLD: 0 }
+      currentState.cashBalance = 0
+      currentState.debtBalance = 0
+      currentState.accruedInterest = 0
+      currentState.totalValue = 0
+      currentState.beta = 0
+    } else {
+      const qqqValClose = currentState.shares.QQQ * dataRow.qqqClose
+      const qldValClose = currentState.shares.QLD * dataRow.qldClose
+      const totalAssetsClose = qqqValClose + qldValClose + currentState.cashBalance
+      const totalLiability = currentState.debtBalance + currentState.accruedInterest
 
-      // Calculate Beta
-      // Beta Reference: QQQ=1, Cash=0, QLD=2.
-      // We calculate weighted beta based on Equity to show effective leverage.
-      // Formula: (ValQQQ*1 + ValQLD*2 + Cash*0) / NetEquity
+      // Net Equity = Assets (Close) - Principal Debt - Accrued Simple Interest
+      currentState.totalValue = Math.max(0, totalAssetsClose - totalLiability)
+
+      // Portfolio Beta relative to QQQ (QQQ=1, Cash=0, QLD=2) over Net Equity
       if (currentState.totalValue > 0) {
-        currentState.beta = (qqqVal * 1 + qldVal * 2) / currentState.totalValue
+        currentState.beta = (qqqValClose * 1 + qldValClose * 2) / currentState.totalValue
       } else {
         currentState.beta = 0
       }
@@ -317,43 +402,46 @@ export const runBacktest = (
       ...currentState,
       shares: { ...currentState.shares },
       strategyMemory: { ...currentState.strategyMemory },
-      events: monthEvents, // Store the logs
+      events: recordEvents ? monthEvents : [],
     })
   }
 
-  // Calculate Metrics
-  const years = marketData.length / 12
+  // Calculate Metrics using N - 1 elapsed-time horizon
+  const elapsedMonths = Math.max(0, marketData.length - 1)
+  const years = elapsedMonths / 12
   const finalState = history[history.length - 1]
   const initialInv = config.initialCapital
 
-  const cagr = isBankrupt ? -100 : calculateCAGR(initialInv, finalState.totalValue, years)
-  const mdd = calculateMaxDrawdown(history)
+  // Merge terminal equity into the last period cash flow
+  investorCashFlows[marketData.length - 1] += finalState.totalValue
+
+  const cagr = isBankrupt
+    ? -100
+    : elapsedMonths === 0
+      ? 0
+      : calculateCAGR(initialInv, finalState.totalValue, years)
   const irr = isBankrupt
     ? -100
-    : calculateIRR(
-        initialInv,
-        config.contributionAmount,
-        config.contributionIntervalMonths,
-        finalState.totalValue,
-        marketData.length,
-      )
+    : elapsedMonths === 0
+      ? 0
+      : calculateIRRFromCashFlows(investorCashFlows)
+  const mdd = isBankrupt ? 100 : calculateMaxDrawdown(history)
+  const calmarRatio = isBankrupt ? -100 : mdd > 0 ? irr / mdd : 0
+  const rawSharpe = calculateSharpeRatio(history, config.cashYieldAnnual)
+  const sharpeRatio = Number.isFinite(rawSharpe) ? rawSharpe : 0
 
   const metrics = {
     finalBalance: finalState.totalValue,
     cagr,
     maxDrawdown: mdd,
-    sharpeRatio: calculateSharpeRatio(history, config.cashYieldAnnual),
+    sharpeRatio,
     irr,
-    realFinalBalance: calculateRealValue(
-      finalState.totalValue,
-      years,
-      config.leverage.inflationRate || 0,
-    ),
+    realFinalBalance: calculateRealValue(finalState.totalValue, inflationRate, years),
     maxRecoveryMonths: calculateMaxRecoveryTime(history),
     worstYearReturn: Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0),
     painIndex: calculateUlcerIndex(history),
-    calmarRatio: mdd > 0 ? (isBankrupt ? -100 : irr / mdd) : 0,
-    inflationRate: config.leverage.inflationRate,
+    calmarRatio,
+    inflationRate,
   }
 
   return {
@@ -363,6 +451,7 @@ export const runBacktest = (
     history,
     isBankrupt,
     bankruptcyDate,
+    bankruptcyReason,
     metrics,
   }
 }
