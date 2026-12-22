@@ -5,6 +5,14 @@ import { AssetConfig, MarketDataRow, StrategyType } from '../../types'
 import { runBacktest } from '../simulationEngine'
 import { getStrategyByType } from '../strategies'
 import {
+  calculateAnnualReturns,
+  calculateMaxDrawdown,
+  calculateMaxRecoveryTime,
+  calculateSharpeRatio,
+  calculateUlcerIndex,
+  MetricBasis,
+} from '../financeMath'
+import {
   assertBitIdenticalFastMode,
   auditSimulationResult,
   INVARIANT_ABS_TOL,
@@ -735,5 +743,49 @@ describe('invariants property-based tests (fast-check)', () => {
         expect(assertBitIdenticalFastMode(full, fast)).toEqual([])
       }
     }
+  })
+
+  it('gives identical Unit NAV and account-equity metrics when there are no external flows', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...ALL_STRATEGIES),
+        arbMarketData(2, 36),
+        arbConfig(),
+        fc.double({ min: 1000, max: 200000, noNaN: true, noDefaultInfinity: true }),
+        (strategyType, marketData, rawConfig, initialCapital) => {
+          const config: AssetConfig = {
+            ...rawConfig,
+            initialCapital,
+            contributionAmount: 0,
+            leverage: { ...rawConfig.leverage, enabled: false },
+          }
+          const { history, isBankrupt } = runBacktest(
+            marketData,
+            getStrategyByType(strategyType),
+            config,
+            strategyType,
+          )
+          expect(isBankrupt).toBe(false)
+
+          const expectSame = (nav: number, equity: number): void => {
+            expect(Math.abs(nav - equity)).toBeLessThanOrEqual(
+              INVARIANT_REL_TOL * Math.max(1, Math.abs(equity)),
+            )
+          }
+          const metricsFor = (basis: MetricBasis): number[] => [
+            calculateMaxDrawdown(history, basis),
+            calculateSharpeRatio(history, config.cashYieldAnnual, basis),
+            calculateUlcerIndex(history, basis),
+            ...calculateAnnualReturns(history, basis).map((y) => y.return),
+          ]
+          const equityMetrics = metricsFor('totalValue')
+          metricsFor('unitNav').forEach((value, i) => expectSame(value, equityMetrics[i]))
+          expect(calculateMaxRecoveryTime(history, 'unitNav')).toBe(
+            calculateMaxRecoveryTime(history, 'totalValue'),
+          )
+        },
+      ),
+      { numRuns: 100 },
+    )
   })
 })

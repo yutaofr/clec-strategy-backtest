@@ -10,6 +10,10 @@ export const INVARIANT_REL_TOL = 1e-9
 export const INVARIANT_ABS_TOL = 1e-9
 // Mirrors engine zero-clamping threshold locally to keep auditor independent of accounting.ts
 const DUST_EPSILON = 1e-6
+// Local copies of the TWR conventions, for the same independence reason
+const INITIAL_NAV = 1
+const SHARPE_MIN_STD = 1e-9
+const RECOVERY_REL_TOL = 1e-12
 
 export interface InvariantViolation {
   code: string
@@ -174,6 +178,194 @@ const checkFiniteMetrics = (result: SimulationResult, violations: InvariantViola
   }
 }
 
+interface ExpectedTwrMetrics {
+  cagr: number
+  maxDrawdown: number
+  sharpeRatio: number
+  painIndex: number
+  maxRecoveryMonths: number
+  worstYearReturn: number
+  calmarRatio: number
+}
+
+// Standalone recomputation of all Unit NAV metrics; must not call services/financeMath.ts
+const computeExpectedTwrMetrics = (
+  history: PortfolioState[],
+  cashYieldAnnual: number,
+): ExpectedTwrMetrics => {
+  const navs = history.map((s) => s.unitNav)
+  const lastIndex = navs.length - 1
+  const firstActive = history.findIndex((s) => s.totalValue > DUST_EPSILON || s.unitNav === 0)
+
+  // CAGR over the funded period
+  let cagr = 0
+  if (navs[lastIndex] <= 0) {
+    cagr = -100
+  } else if (firstActive !== -1 && lastIndex > firstActive) {
+    const growth = navs[lastIndex] / navs[firstActive]
+    const annualized = (Math.pow(growth, 12 / (lastIndex - firstActive)) - 1) * 100
+    cagr = Number.isFinite(annualized) ? annualized : 0
+  }
+
+  // Max drawdown and longest underwater stretch
+  let peak = navs[0] === 0 ? INITIAL_NAV : navs[0]
+  let worstDrop = 0
+  let recoveryPeak = peak
+  let underwater = 0
+  let maxRecoveryMonths = 0
+  navs.forEach((nav, i) => {
+    peak = Math.max(peak, nav)
+    worstDrop = Math.max(worstDrop, (peak - nav) / peak)
+
+    if (nav >= recoveryPeak * (1 - RECOVERY_REL_TOL)) {
+      recoveryPeak = Math.max(recoveryPeak, nav)
+      underwater = 0
+    } else if (i > 0) {
+      underwater += 1
+      maxRecoveryMonths = Math.max(maxRecoveryMonths, underwater)
+    }
+  })
+  const maxDrawdown = worstDrop * 100
+
+  // Sharpe over months that started with money at risk
+  const returns: number[] = []
+  for (let i = 1; i <= lastIndex; i++) {
+    if (history[i - 1].totalValue > DUST_EPSILON && navs[i - 1] > 0) {
+      returns.push((navs[i] - navs[i - 1]) / navs[i - 1])
+    }
+  }
+  let sharpeRatio = 0
+  if (returns.length >= 2) {
+    const mean = returns.reduce((sum, x) => sum + x, 0) / returns.length
+    const variance = returns.reduce((sum, x) => sum + (x - mean) * (x - mean), 0) / returns.length
+    const std = Math.sqrt(variance)
+    if (std > SHARPE_MIN_STD) {
+      const sharpe = (mean * 12 - cashYieldAnnual / 100) / (std * Math.sqrt(12))
+      sharpeRatio = Number.isFinite(sharpe) ? sharpe : 0
+    }
+  }
+
+  // Ulcer index from the first funded month
+  let painIndex = 0
+  if (firstActive !== -1) {
+    let ulcerPeak = firstActive > 0 ? navs[firstActive - 1] : INITIAL_NAV
+    if (ulcerPeak <= 0) ulcerPeak = INITIAL_NAV
+    let sumSquares = 0
+    for (let i = firstActive; i <= lastIndex; i++) {
+      ulcerPeak = Math.max(ulcerPeak, navs[i])
+      const dropPct = ((ulcerPeak - navs[i]) / ulcerPeak) * 100
+      sumSquares += dropPct * dropPct
+    }
+    painIndex = Math.sqrt(sumSquares / (lastIndex - firstActive + 1))
+  }
+
+  // Worst calendar year, measured from the previous month-end NAV
+  let worstYearReturn = 0
+  let yearStart = navs[0] === 0 ? INITIAL_NAV : navs[0]
+  for (let i = 0; i <= lastIndex; i++) {
+    const year = history[i].date.substring(0, 4)
+    if (i > 0 && history[i - 1].date.substring(0, 4) !== year) {
+      yearStart = navs[i - 1]
+    }
+    const isYearEnd = i === lastIndex || history[i + 1].date.substring(0, 4) !== year
+    if (isYearEnd && yearStart > 0) {
+      worstYearReturn = Math.min(worstYearReturn, ((navs[i] - yearStart) / yearStart) * 100)
+    }
+  }
+
+  return {
+    cagr,
+    maxDrawdown,
+    sharpeRatio,
+    painIndex,
+    maxRecoveryMonths,
+    worstYearReturn,
+    calmarRatio: maxDrawdown > 0 ? cagr / maxDrawdown : 0,
+  }
+}
+
+const auditSurvivingTwrMetrics = (
+  result: SimulationResult,
+  config: AssetConfig,
+  violations: InvariantViolation[],
+): void => {
+  const expected = computeExpectedTwrMetrics(result.history, config.cashYieldAnnual)
+  for (const key of Object.keys(expected) as (keyof ExpectedTwrMetrics)[]) {
+    const actualValue = result.metrics[key]
+    const expectedValue = expected[key]
+    const matches =
+      key === 'maxRecoveryMonths'
+        ? actualValue === expectedValue
+        : isWithinInvariantTol(
+            actualValue,
+            expectedValue,
+            Math.max(Math.abs(actualValue), Math.abs(expectedValue)),
+          )
+    if (!matches) {
+      violations.push({
+        code: 'METRIC_MISMATCH',
+        message: `metrics.${key} (${actualValue}) !== recomputed Unit NAV value (${expectedValue})`,
+      })
+    }
+  }
+}
+
+/**
+ * Independently replays one surviving month of the Unit NAV recursion.
+ * The NAV move is compared in money terms (against pre-flow equity) because rounding noise scales
+ * with gross assets, not with equity, once an account is highly leveraged.
+ * Returns a description of the mismatch, or null when the month is consistent.
+ */
+const findUnitNavMismatch = (
+  state: PortfolioState,
+  prev: PortfolioState | null,
+  preFlowEquity: number,
+  scale: number,
+): string | null => {
+  const isZeroed = state.unitNav === 0 && state.units === 0
+  const mustBeZero = (reason: string): string | null =>
+    isZeroed ? null : `expected unitNav = units = 0 (${reason})`
+
+  if (state.totalValue <= DUST_EPSILON && state.debtBalance + state.accruedInterest > 0) {
+    return mustBeZero('indebted without equity')
+  }
+
+  let expectedNav = INITIAL_NAV
+  if (prev) {
+    if (prev.unitNav <= 0) return mustBeZero('already wiped out')
+
+    if (prev.totalValue <= DUST_EPSILON) {
+      if (prev.debtBalance + prev.accruedInterest > 0) {
+        return mustBeZero('previous month indebted without equity')
+      }
+      expectedNav = prev.unitNav
+    } else {
+      const tol = INVARIANT_REL_TOL * Math.max(1, scale) + INVARIANT_ABS_TOL
+      if (preFlowEquity < -tol) return mustBeZero('equity lost before external flows')
+      // Too close to zero to tell which side the engine rounded to
+      if (preFlowEquity <= tol && isZeroed) return null
+
+      expectedNav = prev.unitNav * (preFlowEquity / prev.totalValue)
+      const isUnderflow = !(expectedNav > 0) || !Number.isFinite(state.totalValue / expectedNav)
+      if (preFlowEquity > tol && isUnderflow) return mustBeZero('NAV underflow')
+
+      const impliedEquity = (state.unitNav / prev.unitNav) * prev.totalValue
+      if (!isWithinInvariantTol(impliedEquity, preFlowEquity, scale)) {
+        return `unitNav (${state.unitNav}) !== expected (${expectedNav})`
+      }
+      expectedNav = state.unitNav
+    }
+  }
+
+  if (!isWithinInvariantTol(state.unitNav, expectedNav, expectedNav) || state.unitNav <= 0) {
+    return `unitNav (${state.unitNav}) !== expected (${expectedNav})`
+  }
+  if (!isWithinInvariantTol(state.units * state.unitNav, state.totalValue, scale)) {
+    return `units * unitNav (${state.units * state.unitNav}) !== totalValue (${state.totalValue})`
+  }
+  return null
+}
+
 export const auditSimulationResult = (
   marketData: MarketDataRow[],
   config: AssetConfig,
@@ -273,6 +465,13 @@ export const auditSimulationResult = (
           message: `Month-0 bankrupt worstYearReturn must be -100, got ${result.metrics.worstYearReturn}`,
         })
       }
+      const elapsedMonths = Math.max(0, result.history.length - 1)
+      if (result.metrics.maxRecoveryMonths !== elapsedMonths) {
+        violations.push({
+          code: 'BANKRUPTCY_ABSORPTION',
+          message: `Month-0 bankrupt maxRecoveryMonths must be ${elapsedMonths}, got ${result.metrics.maxRecoveryMonths}`,
+        })
+      }
     }
   } else {
     if (result.bankruptcyDate !== null || result.bankruptcyReason !== null) {
@@ -290,6 +489,7 @@ export const auditSimulationResult = (
     : 0
   const interestType = config.leverage?.interestType || 'CAPITALIZED'
 
+  let allStatesFinite = true
   const loopLen = Math.min(result.history.length, marketData.length)
   for (let t = 0; t < loopLen; t++) {
     const state = result.history[t]
@@ -303,6 +503,8 @@ export const auditSimulationResult = (
       ['debtBalance', state.debtBalance],
       ['accruedInterest', state.accruedInterest],
       ['totalValue', state.totalValue],
+      ['unitNav', state.unitNav],
+      ['units', state.units],
       ['ltv', state.ltv],
       ['beta', state.beta],
     ]
@@ -318,6 +520,7 @@ export const auditSimulationResult = (
       }
     }
     if (hasNonFiniteState) {
+      allStatesFinite = false
       continue
     }
 
@@ -329,6 +532,8 @@ export const auditSimulationResult = (
       ['debtBalance', state.debtBalance],
       ['accruedInterest', state.accruedInterest],
       ['totalValue', state.totalValue],
+      ['unitNav', state.unitNav],
+      ['units', state.units],
       ['ltv', state.ltv],
       ['beta', state.beta],
     ]
@@ -354,6 +559,8 @@ export const auditSimulationResult = (
         ['debtBalance', state.debtBalance],
         ['accruedInterest', state.accruedInterest],
         ['totalValue', state.totalValue],
+        ['unitNav', state.unitNav],
+        ['units', state.units],
         ['beta', state.beta],
       ]
       if (isPostBankruptMonth) {
@@ -475,6 +682,27 @@ export const auditSimulationResult = (
           message: `Month-0 equity (${state.totalValue}) !== max(0, initialCapital ${config.initialCapital} - W_0 ${expectedDebt0})`,
         })
       }
+
+      // 6b. Unit NAV baseline and unit subscription
+      const navMismatch = findUnitNavMismatch(state, null, 0, bridgeScale0)
+      if (navMismatch) {
+        violations.push({
+          code: 'TWR_NAV_MISMATCH',
+          monthIndex: t,
+          message: `${navMismatch} at month ${t}`,
+        })
+      }
+      const netSubscription0 = config.initialCapital - borrowAmount
+      if (
+        state.unitNav !== 0 &&
+        !isWithinEquityDustTol(state.units * state.unitNav, netSubscription0, bridgeScale0, dustTol)
+      ) {
+        violations.push({
+          code: 'UNIT_CONSERVATION',
+          monthIndex: t,
+          message: `Month-0 units * unitNav (${state.units * state.unitNav}) !== net subscription (${netSubscription0})`,
+        })
+      }
     } else {
       const prev = result.history[t - 1]
       const prevRow = marketData[t - 1]
@@ -552,6 +780,38 @@ export const auditSimulationResult = (
           message: `totalValue (${state.totalValue}) !== bridged equity (${expectedEquity}) at month ${t}`,
         })
       }
+
+      // 6b. Unit NAV recursion: last month's holdings at this month's Close, after interest,
+      // before any external flow
+      const preFlowEquity =
+        prev.shares.QQQ * row.qqqClose +
+        prev.shares.QLD * row.qldClose +
+        (prev.cashBalance + cashInterest) -
+        (prevLiabilities + interestDue)
+      const navMismatch = findUnitNavMismatch(state, prev, preFlowEquity, bridgeScale)
+      if (navMismatch) {
+        violations.push({
+          code: 'TWR_NAV_MISMATCH',
+          monthIndex: t,
+          message: `${navMismatch} at month ${t}`,
+        })
+      }
+
+      // 6c. Units may only change through external flows priced at this month's NAV
+      if (state.unitNav !== 0 && prev.unitNav !== 0) {
+        const actualUnitFlow = (state.units - prev.units) * state.unitNav
+        // A debt-free account holding only dust keeps a frozen NAV, so its tiny gains land in units
+        const dormantGain =
+          prev.totalValue <= DUST_EPSILON && prevLiabilities <= 0 ? priceGain + cashInterest : 0
+        const expectedUnitFlow = dcaFlow - borrowAmount + dormantGain
+        if (!isWithinEquityDustTol(actualUnitFlow, expectedUnitFlow, bridgeScale, dustTol)) {
+          violations.push({
+            code: 'UNIT_CONSERVATION',
+            monthIndex: t,
+            message: `unit flow (${actualUnitFlow}) !== external flow (${expectedUnitFlow}) at month ${t}`,
+          })
+        }
+      }
     }
 
     // 7. Surviving LTV & solvency check
@@ -571,6 +831,11 @@ export const auditSimulationResult = (
         message: `Surviving month ${t} ltv (${state.ltv}) exceeds maxLtv (${config.leverage.maxLtv})`,
       })
     }
+  }
+
+  // 8. Surviving Unit NAV metrics
+  if (!result.isBankrupt && result.history.length > 0 && allStatesFinite) {
+    auditSurvivingTwrMetrics(result, config, violations)
   }
 
   return violations
@@ -632,6 +897,8 @@ export const assertBitIdenticalFastMode = (
         ['debtBalance', f.debtBalance, q.debtBalance],
         ['accruedInterest', f.accruedInterest, q.accruedInterest],
         ['totalValue', f.totalValue, q.totalValue],
+        ['unitNav', f.unitNav, q.unitNav],
+        ['units', f.units, q.units],
         ['ltv', f.ltv, q.ltv],
         ['beta', f.beta, q.beta],
       ]
