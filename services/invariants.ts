@@ -1,0 +1,632 @@
+import {
+  AssetConfig,
+  BankruptcyReason,
+  MarketDataRow,
+  PortfolioState,
+  SimulationResult,
+} from '../types'
+
+export const INVARIANT_REL_TOL = 1e-9
+export const INVARIANT_ABS_TOL = 1e-9
+
+export interface InvariantViolation {
+  code: string
+  monthIndex?: number
+  message: string
+}
+
+export const isWithinInvariantTol = (
+  actual: number,
+  expected: number,
+  scale: number = 1,
+): boolean => {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected) || !Number.isFinite(scale)) {
+    return false
+  }
+  const threshold = INVARIANT_REL_TOL * Math.max(1, Math.abs(scale)) + INVARIANT_ABS_TOL
+  return Math.abs(actual - expected) <= threshold
+}
+
+const VALID_BANKRUPTCY_REASONS: ReadonlySet<BankruptcyReason> = new Set([
+  'LTV_EXCEEDED',
+  'NEGATIVE_CASH',
+  'NEGATIVE_SHARES',
+])
+
+const clampUnitRatio = (ratio: number | undefined, fallback: number): number => {
+  const value = ratio ?? fallback
+  return Math.min(1, Math.max(0, value))
+}
+
+const effectiveLowPrice = (low: number, close: number): number => Math.min(low, close)
+
+// Independently checks contribution calendar without importing services/accounting.ts
+const isScheduledContribution = (
+  date: string,
+  monthIndex: number,
+  config: AssetConfig,
+): boolean => {
+  if (monthIndex <= 0 || config.contributionIntervalMonths <= 0) {
+    return false
+  }
+  if (config.contributionIntervalMonths === 12) {
+    const calendarMonth = parseInt(date.substring(5, 7), 10)
+    const targetMonth = config.yearlyContributionMonth || 12
+    return calendarMonth === targetMonth
+  }
+  return monthIndex % config.contributionIntervalMonths === 0
+}
+
+const computeBorrowAmount = (
+  state: PortfolioState,
+  row: MarketDataRow,
+  monthIndex: number,
+  config: AssetConfig,
+): number => {
+  if (!config.leverage?.enabled) {
+    return 0
+  }
+
+  const calendarMonthZeroBased = parseInt(row.date.substring(5, 7), 10) - 1
+  const isWithdrawalTiming = monthIndex === 0 || calendarMonthZeroBased === 0
+  if (!isWithdrawalTiming) {
+    return 0
+  }
+
+  const qqqPledge = clampUnitRatio(config.leverage.qqqPledgeRatio, 0.7)
+  const qldPledge = clampUnitRatio(config.leverage.qldPledgeRatio, 0.0)
+  const cashPledge = clampUnitRatio(config.leverage.cashPledgeRatio, 0.95)
+
+  const qqqValClose = state.shares.QQQ * row.qqqClose
+  const qldValClose = state.shares.QLD * row.qldClose
+  const cashVal = state.cashBalance
+  const totalAssetsClose = qqqValClose + qldValClose + cashVal
+  const collateralClose = qqqValClose * qqqPledge + cashVal * cashPledge + qldValClose * qldPledge
+
+  if (collateralClose <= 0) {
+    return 0
+  }
+
+  if (config.leverage.withdrawType === 'PERCENT') {
+    return Math.max(0, Math.max(0, totalAssetsClose) * (config.leverage.withdrawValue / 100))
+  }
+
+  const inflationRate = config.leverage.inflationRate || 0
+  const yearsPassed = Math.floor(monthIndex / 12)
+  const inflationFactor = Math.pow(1 + inflationRate / 100, yearsPassed)
+  return Math.max(0, config.leverage.withdrawValue * inflationFactor)
+}
+
+const computeExpectedLtv = (
+  state: PortfolioState,
+  row: MarketDataRow,
+  config: AssetConfig,
+): number => {
+  if (!config.leverage?.enabled) {
+    return 0
+  }
+
+  const totalLiability = state.debtBalance + state.accruedInterest
+  if (totalLiability <= 0) {
+    return 0
+  }
+
+  const qqqPledge = clampUnitRatio(config.leverage.qqqPledgeRatio, 0.7)
+  const qldPledge = clampUnitRatio(config.leverage.qldPledgeRatio, 0.0)
+  const cashPledge = clampUnitRatio(config.leverage.cashPledgeRatio, 0.95)
+  const basis = config.leverage.ltvBasis ?? 'TOTAL_ASSETS'
+
+  const qqqValLow = state.shares.QQQ * effectiveLowPrice(row.qqqLow, row.qqqClose)
+  const qldValLow = state.shares.QLD * effectiveLowPrice(row.qldLow, row.qldClose)
+  const totalAssetsLow = qqqValLow + qldValLow + state.cashBalance
+  const collateralLow =
+    qqqValLow * qqqPledge + state.cashBalance * cashPledge + qldValLow * qldPledge
+
+  const denominator = basis === 'COLLATERAL' ? collateralLow : totalAssetsLow
+  return denominator > 0 ? (totalLiability / denominator) * 100 : 9999
+}
+
+const checkFiniteMetrics = (result: SimulationResult, violations: InvariantViolation[]): void => {
+  const metricEntries: [string, number][] = [
+    ['finalBalance', result.metrics.finalBalance],
+    ['cagr', result.metrics.cagr],
+    ['maxDrawdown', result.metrics.maxDrawdown],
+    ['sharpeRatio', result.metrics.sharpeRatio],
+    ['irr', result.metrics.irr],
+    ['realFinalBalance', result.metrics.realFinalBalance],
+    ['worstYearReturn', result.metrics.worstYearReturn],
+    ['maxRecoveryMonths', result.metrics.maxRecoveryMonths],
+    ['calmarRatio', result.metrics.calmarRatio],
+    ['painIndex', result.metrics.painIndex],
+    ['inflationRate', result.metrics.inflationRate],
+  ]
+
+  for (const [key, value] of metricEntries) {
+    if (!Number.isFinite(value)) {
+      violations.push({
+        code: 'NON_FINITE',
+        message: `metrics.${key} is not finite: ${String(value)}`,
+      })
+    }
+  }
+}
+
+export const auditSimulationResult = (
+  marketData: MarketDataRow[],
+  config: AssetConfig,
+  result: SimulationResult,
+): InvariantViolation[] => {
+  const violations: InvariantViolation[] = []
+
+  // 1. Length check
+  if (result.history.length !== marketData.length) {
+    violations.push({
+      code: 'LENGTH_MISMATCH',
+      message: `history.length (${result.history.length}) !== marketData.length (${marketData.length})`,
+    })
+  }
+
+  // 2. Metrics finiteness
+  checkFiniteMetrics(result, violations)
+
+  if (marketData.length === 0) {
+    if (result.isBankrupt || result.bankruptcyDate !== null || result.bankruptcyReason !== null) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: 'Empty market data run must not be marked bankrupt',
+      })
+    }
+    return violations
+  }
+
+  // Determine bankruptcy metadata and index
+  let bankruptcyIndex = -1
+  if (result.isBankrupt) {
+    if (result.bankruptcyDate === null) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: 'isBankrupt is true but bankruptcyDate is null',
+      })
+    } else {
+      bankruptcyIndex = result.history.findIndex((s) => s.date === result.bankruptcyDate)
+      if (bankruptcyIndex === -1) {
+        violations.push({
+          code: 'BANKRUPTCY_ABSORPTION',
+          message: `bankruptcyDate (${result.bankruptcyDate}) not found in history`,
+        })
+      }
+    }
+
+    if (
+      result.bankruptcyReason === null ||
+      !VALID_BANKRUPTCY_REASONS.has(result.bankruptcyReason)
+    ) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Invalid bankruptcyReason on bankrupt run: ${String(result.bankruptcyReason)}`,
+      })
+    }
+
+    if (result.metrics.finalBalance !== 0) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Bankrupt finalBalance must be 0, got ${result.metrics.finalBalance}`,
+      })
+    }
+    if (result.metrics.cagr !== -100) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Bankrupt cagr must be -100, got ${result.metrics.cagr}`,
+      })
+    }
+    if (result.metrics.irr !== -100) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Bankrupt irr must be -100, got ${result.metrics.irr}`,
+      })
+    }
+    if (result.metrics.maxDrawdown !== 100) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Bankrupt maxDrawdown must be 100, got ${result.metrics.maxDrawdown}`,
+      })
+    }
+    if (result.metrics.calmarRatio !== -100) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: `Bankrupt calmarRatio must be -100, got ${result.metrics.calmarRatio}`,
+      })
+    }
+    if (bankruptcyIndex === 0) {
+      if (result.metrics.painIndex !== 100) {
+        violations.push({
+          code: 'BANKRUPTCY_ABSORPTION',
+          message: `Month-0 bankrupt painIndex must be 100, got ${result.metrics.painIndex}`,
+        })
+      }
+      if (result.metrics.worstYearReturn !== -100) {
+        violations.push({
+          code: 'BANKRUPTCY_ABSORPTION',
+          message: `Month-0 bankrupt worstYearReturn must be -100, got ${result.metrics.worstYearReturn}`,
+        })
+      }
+    }
+  } else {
+    if (result.bankruptcyDate !== null || result.bankruptcyReason !== null) {
+      violations.push({
+        code: 'BANKRUPTCY_ABSORPTION',
+        message: 'Surviving run must have null bankruptcyDate and bankruptcyReason',
+      })
+    }
+  }
+
+  const leverageEnabled = Boolean(config.leverage?.enabled)
+  const monthlyCashYieldRate = Math.pow(1 + config.cashYieldAnnual / 100, 1 / 12) - 1
+  const monthlyLoanRate = leverageEnabled
+    ? Math.pow(1 + config.leverage.interestRate / 100, 1 / 12) - 1
+    : 0
+  const interestType = config.leverage?.interestType || 'CAPITALIZED'
+
+  const loopLen = Math.min(result.history.length, marketData.length)
+  for (let t = 0; t < loopLen; t++) {
+    const state = result.history[t]
+    const row = marketData[t]
+
+    // 3. Per-state finiteness
+    const stateNumbers: [string, number][] = [
+      ['shares.QQQ', state.shares.QQQ],
+      ['shares.QLD', state.shares.QLD],
+      ['cashBalance', state.cashBalance],
+      ['debtBalance', state.debtBalance],
+      ['accruedInterest', state.accruedInterest],
+      ['totalValue', state.totalValue],
+      ['ltv', state.ltv],
+      ['beta', state.beta],
+    ]
+    let hasNonFiniteState = false
+    for (const [field, value] of stateNumbers) {
+      if (!Number.isFinite(value)) {
+        hasNonFiniteState = true
+        violations.push({
+          code: 'NON_FINITE',
+          monthIndex: t,
+          message: `${field} is not finite at month ${t}: ${String(value)}`,
+        })
+      }
+    }
+    if (hasNonFiniteState) {
+      continue
+    }
+
+    // 4. Non-negativity
+    const nonNegativeChecks: [string, number][] = [
+      ['shares.QQQ', state.shares.QQQ],
+      ['shares.QLD', state.shares.QLD],
+      ['cashBalance', state.cashBalance],
+      ['debtBalance', state.debtBalance],
+      ['accruedInterest', state.accruedInterest],
+      ['totalValue', state.totalValue],
+      ['ltv', state.ltv],
+    ]
+    for (const [field, value] of nonNegativeChecks) {
+      if (value < 0) {
+        violations.push({
+          code: 'NEGATIVE_BALANCE',
+          monthIndex: t,
+          message: `${field} is negative at month ${t}: ${value}`,
+        })
+      }
+    }
+
+    const isBankruptMonth = result.isBankrupt && bankruptcyIndex !== -1 && t === bankruptcyIndex
+    const isPostBankruptMonth = result.isBankrupt && bankruptcyIndex !== -1 && t > bankruptcyIndex
+
+    if (isBankruptMonth || isPostBankruptMonth) {
+      // 7. Bankruptcy liquidation & absorption
+      const mustBeZero: [string, number][] = [
+        ['shares.QQQ', state.shares.QQQ],
+        ['shares.QLD', state.shares.QLD],
+        ['cashBalance', state.cashBalance],
+        ['debtBalance', state.debtBalance],
+        ['accruedInterest', state.accruedInterest],
+        ['totalValue', state.totalValue],
+        ['beta', state.beta],
+      ]
+      if (isPostBankruptMonth) {
+        mustBeZero.push(['ltv', state.ltv])
+      }
+      for (const [field, value] of mustBeZero) {
+        if (value !== 0) {
+          violations.push({
+            code: 'BANKRUPTCY_ABSORPTION',
+            monthIndex: t,
+            message: `${field} must be 0 on ${isPostBankruptMonth ? 'post-bankruptcy' : 'bankruptcy'} month ${t}, got ${value}`,
+          })
+        }
+      }
+
+      if (isBankruptMonth) {
+        if (
+          result.bankruptcyReason === 'NEGATIVE_CASH' ||
+          result.bankruptcyReason === 'NEGATIVE_SHARES'
+        ) {
+          if (state.ltv !== 0) {
+            violations.push({
+              code: 'LTV_SOLVENCY',
+              monthIndex: t,
+              message: `ltv must be 0 on ${result.bankruptcyReason} bankruptcy month ${t}, got ${state.ltv}`,
+            })
+          }
+        } else if (result.bankruptcyReason === 'LTV_EXCEEDED') {
+          if (!(state.ltv > config.leverage.maxLtv)) {
+            violations.push({
+              code: 'LTV_SOLVENCY',
+              monthIndex: t,
+              message: `ltv (${state.ltv}) must exceed maxLtv (${config.leverage.maxLtv}) on LTV_EXCEEDED month ${t}`,
+            })
+          }
+        }
+      }
+      continue
+    }
+
+    // 5. Balance sheet identity
+    const totalAssets =
+      state.shares.QQQ * row.qqqClose + state.shares.QLD * row.qldClose + state.cashBalance
+    const totalLiabilities = state.debtBalance + state.accruedInterest
+    const bsEquity = Math.max(0, totalAssets - totalLiabilities)
+    const bsScale = Math.max(
+      1,
+      Math.abs(totalAssets),
+      Math.abs(totalLiabilities),
+      Math.abs(state.totalValue),
+    )
+
+    if (!isWithinInvariantTol(state.totalValue, bsEquity, bsScale)) {
+      violations.push({
+        code: 'BALANCE_SHEET_IDENTITY',
+        monthIndex: t,
+        message: `totalValue (${state.totalValue}) !== max(0, assets ${totalAssets} - liabilities ${totalLiabilities}) at month ${t}`,
+      })
+    }
+
+    // 6. Net worth & liability bridge
+    const borrowAmount = computeBorrowAmount(state, row, t, config)
+
+    if (t === 0) {
+      const expectedDebt0 = borrowAmount
+      const expectedAccrued0 = 0
+      const expectedEquity0 = Math.max(0, config.initialCapital - expectedDebt0)
+      const bridgeScale0 = Math.max(
+        1,
+        Math.abs(config.initialCapital),
+        Math.abs(expectedDebt0),
+        Math.abs(totalAssets),
+        Math.abs(totalLiabilities),
+        Math.abs(state.totalValue),
+      )
+
+      if (!isWithinInvariantTol(state.accruedInterest, expectedAccrued0, bridgeScale0)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `Month-0 accruedInterest (${state.accruedInterest}) !== 0`,
+        })
+      }
+      if (!isWithinInvariantTol(state.debtBalance, expectedDebt0, bridgeScale0)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `Month-0 debtBalance (${state.debtBalance}) !== expected borrow (${expectedDebt0})`,
+        })
+      }
+      if (!isWithinInvariantTol(state.totalValue, expectedEquity0, bridgeScale0)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `Month-0 equity (${state.totalValue}) !== max(0, initialCapital ${config.initialCapital} - W_0 ${expectedDebt0})`,
+        })
+      }
+    } else {
+      const prev = result.history[t - 1]
+      const prevRow = marketData[t - 1]
+
+      const rawCashInterest = prev.cashBalance * monthlyCashYieldRate
+      const cashInterest = rawCashInterest > 0 ? rawCashInterest : 0
+
+      const rawInterestDue =
+        leverageEnabled && prev.debtBalance > 0 ? prev.debtBalance * monthlyLoanRate : 0
+      const interestDue = rawInterestDue > 0 ? rawInterestDue : 0
+
+      let expectedDebt = prev.debtBalance + borrowAmount
+      let expectedAccrued = prev.accruedInterest
+
+      if (interestType === 'MONTHLY') {
+        const cashAfterInterest = prev.cashBalance + cashInterest
+        const shortfall = Math.max(0, interestDue - cashAfterInterest)
+        expectedDebt = prev.debtBalance + shortfall + borrowAmount
+        expectedAccrued = 0
+      } else if (interestType === 'MATURITY') {
+        expectedDebt = prev.debtBalance + borrowAmount
+        expectedAccrued = prev.accruedInterest + interestDue
+      } else {
+        // CAPITALIZED
+        expectedDebt = prev.debtBalance + interestDue + borrowAmount
+        expectedAccrued = 0
+      }
+
+      const prevAssets =
+        prev.shares.QQQ * prevRow.qqqClose + prev.shares.QLD * prevRow.qldClose + prev.cashBalance
+      const prevLiabilities = prev.debtBalance + prev.accruedInterest
+      const prevNetUnclamped = prevAssets - prevLiabilities
+      const priceGain =
+        prev.shares.QQQ * (row.qqqClose - prevRow.qqqClose) +
+        prev.shares.QLD * (row.qldClose - prevRow.qldClose)
+      const dcaFlow = isScheduledContribution(row.date, t, config) ? config.contributionAmount : 0
+
+      const expectedNetUnclamped =
+        prevNetUnclamped + priceGain + cashInterest - interestDue + dcaFlow - borrowAmount
+      const expectedEquity = Math.max(0, expectedNetUnclamped)
+
+      const bridgeScale = Math.max(
+        1,
+        Math.abs(prevAssets),
+        Math.abs(prevLiabilities),
+        Math.abs(totalAssets),
+        Math.abs(totalLiabilities),
+        Math.abs(state.totalValue),
+        Math.abs(expectedEquity),
+        Math.abs(priceGain),
+        Math.abs(dcaFlow),
+        Math.abs(borrowAmount),
+        Math.abs(cashInterest),
+        Math.abs(interestDue),
+      )
+
+      if (!isWithinInvariantTol(state.accruedInterest, expectedAccrued, bridgeScale)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `accruedInterest (${state.accruedInterest}) !== expected (${expectedAccrued}) at month ${t}`,
+        })
+      }
+      if (!isWithinInvariantTol(state.debtBalance, expectedDebt, bridgeScale)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `debtBalance (${state.debtBalance}) !== expected (${expectedDebt}) at month ${t}`,
+        })
+      }
+      if (!isWithinInvariantTol(state.totalValue, expectedEquity, bridgeScale)) {
+        violations.push({
+          code: 'NET_WORTH_BRIDGE',
+          monthIndex: t,
+          message: `totalValue (${state.totalValue}) !== bridged equity (${expectedEquity}) at month ${t}`,
+        })
+      }
+    }
+
+    // 7. Surviving LTV & solvency check
+    const expectedLtv = computeExpectedLtv(state, row, config)
+    const ltvScale = Math.max(1, Math.abs(expectedLtv))
+    if (!isWithinInvariantTol(state.ltv, expectedLtv, ltvScale)) {
+      violations.push({
+        code: 'LTV_SOLVENCY',
+        monthIndex: t,
+        message: `ltv (${state.ltv}) !== expected (${expectedLtv}) at month ${t}`,
+      })
+    }
+    if (leverageEnabled && state.ltv > config.leverage.maxLtv + INVARIANT_ABS_TOL) {
+      violations.push({
+        code: 'LTV_SOLVENCY',
+        monthIndex: t,
+        message: `Surviving month ${t} ltv (${state.ltv}) exceeds maxLtv (${config.leverage.maxLtv})`,
+      })
+    }
+  }
+
+  return violations
+}
+
+const valuesBitIdentical = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((item, idx) => valuesBitIdentical(item, b[idx]))
+  }
+  const objA = a as Record<string, unknown>
+  const objB = b as Record<string, unknown>
+  const keysA = Object.keys(objA).sort()
+  const keysB = Object.keys(objB).sort()
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((key, idx) => key === keysB[idx] && valuesBitIdentical(objA[key], objB[key]))
+}
+
+export const assertBitIdenticalFastMode = (
+  fullResult: SimulationResult,
+  fastResult: SimulationResult,
+): InvariantViolation[] => {
+  const violations: InvariantViolation[] = []
+
+  const topFields: [string, unknown, unknown][] = [
+    ['strategyName', fullResult.strategyName, fastResult.strategyName],
+    ['color', fullResult.color, fastResult.color],
+    ['isLeveraged', fullResult.isLeveraged, fastResult.isLeveraged],
+    ['isBankrupt', fullResult.isBankrupt, fastResult.isBankrupt],
+    ['bankruptcyDate', fullResult.bankruptcyDate, fastResult.bankruptcyDate],
+    ['bankruptcyReason', fullResult.bankruptcyReason, fastResult.bankruptcyReason],
+  ]
+
+  for (const [field, fullVal, fastVal] of topFields) {
+    if (!Object.is(fullVal, fastVal)) {
+      violations.push({
+        code: 'FAST_MODE_PARITY',
+        message: `${field} mismatch: full=${String(fullVal)} fast=${String(fastVal)}`,
+      })
+    }
+  }
+
+  if (fullResult.history.length !== fastResult.history.length) {
+    violations.push({
+      code: 'LENGTH_MISMATCH',
+      message: `history length mismatch: full=${fullResult.history.length} fast=${fastResult.history.length}`,
+    })
+  } else {
+    for (let i = 0; i < fullResult.history.length; i++) {
+      const f = fullResult.history[i]
+      const q = fastResult.history[i]
+      const stateFields: [string, unknown, unknown][] = [
+        ['date', f.date, q.date],
+        ['shares.QQQ', f.shares.QQQ, q.shares.QQQ],
+        ['shares.QLD', f.shares.QLD, q.shares.QLD],
+        ['cashBalance', f.cashBalance, q.cashBalance],
+        ['debtBalance', f.debtBalance, q.debtBalance],
+        ['accruedInterest', f.accruedInterest, q.accruedInterest],
+        ['totalValue', f.totalValue, q.totalValue],
+        ['ltv', f.ltv, q.ltv],
+        ['beta', f.beta, q.beta],
+      ]
+      for (const [field, fullVal, fastVal] of stateFields) {
+        if (!Object.is(fullVal, fastVal)) {
+          violations.push({
+            code: 'FAST_MODE_PARITY',
+            monthIndex: i,
+            message: `history[${i}].${field} mismatch: full=${String(fullVal)} fast=${String(fastVal)}`,
+          })
+        }
+      }
+      if (!valuesBitIdentical(f.strategyMemory, q.strategyMemory)) {
+        violations.push({
+          code: 'FAST_MODE_PARITY',
+          monthIndex: i,
+          message: `history[${i}].strategyMemory mismatch`,
+        })
+      }
+    }
+  }
+
+  const metricKeys: (keyof SimulationResult['metrics'])[] = [
+    'finalBalance',
+    'cagr',
+    'maxDrawdown',
+    'sharpeRatio',
+    'irr',
+    'realFinalBalance',
+    'worstYearReturn',
+    'maxRecoveryMonths',
+    'calmarRatio',
+    'painIndex',
+    'inflationRate',
+  ]
+  for (const key of metricKeys) {
+    if (!Object.is(fullResult.metrics[key], fastResult.metrics[key])) {
+      violations.push({
+        code: 'FAST_MODE_PARITY',
+        message: `metrics.${key} mismatch: full=${fullResult.metrics[key]} fast=${fastResult.metrics[key]}`,
+      })
+    }
+  }
+
+  return violations
+}

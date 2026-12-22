@@ -165,5 +165,186 @@ describe('Flexible Rebalancing Strategies', () => {
       expect(newState.shares.QLD).toBeGreaterThanOrEqual(0)
       expect(newState.cashBalance).toBeGreaterThanOrEqual(0)
     })
+
+    it('Should not mutate inputState.shares or inputState.strategyMemory for Flexible 1 & 2', () => {
+      const state = createInitialState(10000, 500, 300, 10000)
+      const originalShares = structuredClone(state.shares)
+      const originalMemory = structuredClone(state.strategyMemory)
+
+      strategyFlexible1(state, mockMarketData, baseConfig, 12)
+      expect(state.shares).toEqual(originalShares)
+      expect(state.strategyMemory).toEqual(originalMemory)
+
+      strategyFlexible2(state, mockMarketData, baseConfig, 12)
+      expect(state.shares).toEqual(originalShares)
+      expect(state.strategyMemory).toEqual(originalMemory)
+    })
+
+    it('Should normalize overweight initial allocation (> 100%) to initialCapital', () => {
+      const overweightConfig: AssetConfig = {
+        ...baseConfig,
+        qqqWeight: 80,
+        qldWeight: 40,
+      }
+      const emptyState: PortfolioState = {
+        date: '2023-01-01',
+        shares: { QQQ: 0, QLD: 0 },
+        cashBalance: 0,
+        debtBalance: 0,
+        accruedInterest: 0,
+        totalValue: 0,
+        strategyMemory: {},
+        ltv: 0,
+        beta: 0,
+        events: [],
+      }
+
+      const flex1Init = strategyFlexible1(emptyState, mockMarketData, overweightConfig, 0)
+      expect(flex1Init.cashBalance).toBe(0)
+      expect(flex1Init.totalValue).toBeCloseTo(overweightConfig.initialCapital)
+
+      const flex2Init = strategyFlexible2(emptyState, mockMarketData, overweightConfig, 0)
+      expect(flex2Init.cashBalance).toBe(0)
+      expect(flex2Init.totalValue).toBeCloseTo(overweightConfig.initialCapital)
+    })
+
+    it('Should align yearly contributions to yearlyContributionMonth on non-January start', () => {
+      const yearlyConfig: AssetConfig = {
+        ...baseConfig,
+        contributionAmount: 1000,
+        contributionIntervalMonths: 12,
+        yearlyContributionMonth: 12,
+        contributionQqqWeight: 0,
+        contributionQldWeight: 100,
+      }
+      const emptyState: PortfolioState = {
+        date: '2000-02-01',
+        shares: { QQQ: 0, QLD: 0 },
+        cashBalance: 0,
+        debtBalance: 0,
+        accruedInterest: 0,
+        totalValue: 0,
+        strategyMemory: {},
+        ltv: 0,
+        beta: 0,
+        events: [],
+      }
+
+      for (const strategy of [strategyFlexible1, strategyFlexible2]) {
+        const start = strategy(
+          emptyState,
+          { ...mockMarketData, date: '2000-03-01' },
+          yearlyConfig,
+          0,
+        )
+        const dec2000 = strategy(start, { ...mockMarketData, date: '2000-12-01' }, yearlyConfig, 9)
+        expect(dec2000.strategyMemory.yearInflow).toBe(1000)
+
+        const jan2001 = strategy(
+          dec2000,
+          { ...mockMarketData, date: '2001-01-01' },
+          yearlyConfig,
+          10,
+        )
+        expect(jan2001.strategyMemory.yearInflow).toBe(0)
+
+        const mar2001 = strategy(
+          jan2001,
+          { ...mockMarketData, date: '2001-03-01' },
+          yearlyConfig,
+          12,
+        )
+        expect(mar2001.strategyMemory.yearInflow).toBe(0)
+        expect(mar2001.shares.QLD).toBeCloseTo(jan2001.shares.QLD)
+      }
+    })
+
+    it('Should carry prior December closing QLD value into next year startQLDVal', () => {
+      const noContribConfig: AssetConfig = {
+        ...baseConfig,
+        contributionAmount: 0,
+        qqqWeight: 0,
+        qldWeight: 100,
+      }
+      const emptyState: PortfolioState = {
+        date: '2000-11-01',
+        shares: { QQQ: 0, QLD: 0 },
+        cashBalance: 0,
+        debtBalance: 0,
+        accruedInterest: 0,
+        totalValue: 0,
+        strategyMemory: {},
+        ltv: 0,
+        beta: 0,
+        events: [],
+      }
+
+      for (const strategy of [strategyFlexible1, strategyFlexible2]) {
+        const dec2000 = strategy(
+          emptyState,
+          { ...mockMarketData, date: '2000-12-01', qldClose: 100 },
+          noContribConfig,
+          0,
+        )
+        const jan2001 = strategy(
+          dec2000,
+          { ...mockMarketData, date: '2001-01-01', qldClose: 150 },
+          noContribConfig,
+          1,
+        )
+        expect(jan2001.strategyMemory.startQLDVal).toBeCloseTo(100000)
+
+        const dec2001 = strategy(
+          jan2001,
+          { ...mockMarketData, date: '2001-12-01', qldClose: 150 },
+          noContribConfig,
+          12,
+        )
+        expect(dec2001.cashBalance).toBeCloseTo(50000 / 3)
+        expect(dec2001.totalValue).toBeCloseTo(150000)
+      }
+    })
+
+    it('Should cap QLD profit-harvest sell at currentQLDVal across Defensive and Aggressive modes', () => {
+      // Defensive mode (cash 10k < 30k target): profit = 3000 - (1000 - 12000) = 14000 -> profit/3 > 3000
+      const defensiveState: PortfolioState = {
+        ...createInitialState(10000, 50, 30, 1000),
+        strategyMemory: {
+          currentYear: 2023,
+          startQLDVal: 1000,
+          yearInflow: -12000,
+        },
+      }
+      const flex1Def = strategyFlexible1(defensiveState, mockMarketData, baseConfig, 12)
+      expect(flex1Def.shares.QLD).toBe(0)
+      expect(flex1Def.cashBalance).toBeCloseTo(13000)
+      expect(flex1Def.totalValue).toBeCloseTo(defensiveState.totalValue)
+
+      const flex2Def = strategyFlexible2(defensiveState, mockMarketData, baseConfig, 12)
+      expect(flex2Def.shares.QLD).toBe(0)
+      expect(flex2Def.cashBalance).toBeCloseTo(13000)
+      expect(flex2Def.totalValue).toBeCloseTo(defensiveState.totalValue)
+
+      // Adequate cash mode (cash 50k >= 30k target)
+      const adequateState: PortfolioState = {
+        ...createInitialState(50000, 50, 30, 1000),
+        strategyMemory: {
+          currentYear: 2023,
+          startQLDVal: 1000,
+          yearInflow: -12000,
+        },
+      }
+      const flex1Adeq = strategyFlexible1(adequateState, mockMarketData, baseConfig, 12)
+      expect(flex1Adeq.shares.QLD).toBe(0)
+      expect(flex1Adeq.cashBalance).toBeCloseTo(53000)
+      expect(flex1Adeq.totalValue).toBeCloseTo(adequateState.totalValue)
+
+      // Flexible 2 Aggressive mode credits exact QLD value sold to QQQ
+      const flex2Agg = strategyFlexible2(adequateState, mockMarketData, baseConfig, 12)
+      expect(flex2Agg.shares.QLD).toBe(0)
+      expect(flex2Agg.shares.QQQ).toBeCloseTo(80) // 50 + 3000/100
+      expect(flex2Agg.cashBalance).toBe(50000)
+      expect(flex2Agg.totalValue).toBeCloseTo(adequateState.totalValue)
+    })
   })
 })
