@@ -1,26 +1,86 @@
 import { PortfolioState } from '../types'
 
+const IRR_REL_TOLERANCE = 1e-10
+const IRR_MIN_RATE = -0.999999
+const IRR_MAX_RATE = 1e4
+const IRR_MAX_NEWTON_ITERS = 80
+const IRR_MAX_BISECTION_ITERS = 150
+const IRR_BISECTION_X_TOL = 1e-15
+
+interface NonZeroCashFlow {
+  t: number
+  cf: number
+}
+
+interface NpvEvaluation {
+  npv: number
+  dNpv: number
+  scale: number
+}
+
+const annualizeMonthlyRate = (monthlyRate: number): number => {
+  if (!Number.isFinite(monthlyRate) || monthlyRate <= -1) return -100
+  const annualized = (Math.pow(1 + monthlyRate, 12) - 1) * 100
+  return Number.isFinite(annualized) ? annualized : 0
+}
+
+const isNpvConverged = (npv: number, scale: number): boolean =>
+  Number.isFinite(npv) &&
+  Number.isFinite(scale) &&
+  scale > 0 &&
+  Math.abs(npv) <= IRR_REL_TOLERANCE * scale
+
+const buildBracketScanGrid = (): number[] => {
+  const grid: number[] = []
+
+  // Log-spaced negative tail over (-0.9999, -0.5)
+  for (let i = 0; i < 80; i++) {
+    grid.push(-1 + Math.pow(10, -4 + (i / 80) * 3.69))
+  }
+
+  // Dense linear grid around typical monthly rates [-0.5, 0.2]
+  for (let i = 0; i <= 140; i++) {
+    grid.push(-0.5 + i * 0.005)
+  }
+
+  // Log-spaced positive tail over (0.2, 1000]
+  for (let i = 1; i <= 120; i++) {
+    grid.push(0.2 * Math.pow(1000 / 0.2, i / 120))
+  }
+
+  return grid
+}
+
+const IRR_SCAN_GRID = buildBracketScanGrid()
+
 /**
  * Calculates Compound Annual Growth Rate
  */
 export const calculateCAGR = (startVal: number, endVal: number, years: number): number => {
-  if (startVal === 0 || years === 0) return 0
-  return (Math.pow(endVal / startVal, 1 / years) - 1) * 100
+  if (!Number.isFinite(startVal) || !Number.isFinite(endVal) || !Number.isFinite(years)) return 0
+  if (startVal <= 0 || years <= 0) return 0
+  if (endVal <= 0) return -100
+  const result = (Math.pow(endVal / startVal, 1 / years) - 1) * 100
+  return Number.isFinite(result) ? result : 0
 }
 
 /**
  * Calculates Maximum Drawdown from a history of total values
  */
 export const calculateMaxDrawdown = (history: PortfolioState[]): number => {
+  if (history.length === 0) return 0
+
   let peak = -Infinity
   let maxDrawdown = 0
 
   for (const state of history) {
+    if (!Number.isFinite(state.totalValue)) continue
     if (state.totalValue > peak) {
       peak = state.totalValue
     }
+    if (peak <= 0) continue
     const drawdown = (peak - state.totalValue) / peak
-    if (drawdown > maxDrawdown) {
+    if (Number.isFinite(drawdown) && drawdown > maxDrawdown) {
       maxDrawdown = drawdown
     }
   }
@@ -42,8 +102,14 @@ export const calculateSharpeRatio = (
   for (let i = 1; i < history.length; i++) {
     const prev = history[i - 1].totalValue
     const curr = history[i].totalValue
-    returns.push((curr - prev) / prev)
+    if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev <= 0) continue
+    const ret = (curr - prev) / prev
+    if (Number.isFinite(ret)) {
+      returns.push(ret)
+    }
   }
+
+  if (returns.length < 2) return 0
 
   // Calculate average monthly return
   const avgMonthlyReturn = returns.reduce((a, b) => a + b, 0) / returns.length
@@ -53,18 +119,149 @@ export const calculateSharpeRatio = (
     returns.reduce((sum, val) => sum + Math.pow(val - avgMonthlyReturn, 2), 0) / returns.length
   const stdDevMonthly = Math.sqrt(variance)
 
-  if (stdDevMonthly === 0) return 0
+  if (!Number.isFinite(stdDevMonthly) || stdDevMonthly <= 0) return 0
 
   // Annualize
+  const rf = Number.isFinite(annualRiskFreeRate) ? annualRiskFreeRate : 0
   const annualizedReturn = avgMonthlyReturn * 12
   const annualizedVol = stdDevMonthly * Math.sqrt(12)
+  const sharpe = (annualizedReturn - rf / 100) / annualizedVol
 
-  return (annualizedReturn - annualRiskFreeRate / 100) / annualizedVol
+  return Number.isFinite(sharpe) ? sharpe : 0
 }
 
 /**
- * Newton-Raphson implementation for XIRR/IRR.
- * Handles sparse cash flows based on contribution interval.
+ * Calculates annualized IRR (%) from periodic monthly cash flows.
+ * Uses damped Newton-Raphson with discounted-scale NPV-residual convergence
+ * and a NaN/Infinity-safe bracketed-bisection fallback.
+ */
+export const calculateIRRFromCashFlows = (cashFlows: number[]): number => {
+  if (cashFlows.length < 2) return 0
+
+  const nonZero: NonZeroCashFlow[] = []
+  let hasPositive = false
+  let hasNegative = false
+
+  for (let t = 0; t < cashFlows.length; t++) {
+    const cf = cashFlows[t]
+    if (!Number.isFinite(cf)) return 0
+    if (cf === 0) continue
+    if (cf > 0) hasPositive = true
+    if (cf < 0) hasNegative = true
+    nonZero.push({ t, cf })
+  }
+
+  if (!hasPositive && !hasNegative) return 0
+  if (hasNegative && !hasPositive) return -100
+  if (hasPositive && !hasNegative) return 0
+
+  const evaluate = (rate: number): NpvEvaluation => {
+    const base = 1 + rate
+    if (!Number.isFinite(base) || base <= 0) {
+      return { npv: NaN, dNpv: NaN, scale: NaN }
+    }
+
+    let npv = 0
+    let dNpv = 0
+    let scale = 0
+
+    for (const { t, cf } of nonZero) {
+      const disc = t === 0 ? 1 : Math.pow(base, t)
+      if (!Number.isFinite(disc) || disc === 0) {
+        return { npv: NaN, dNpv: NaN, scale: NaN }
+      }
+      const pv = cf / disc
+      if (!Number.isFinite(pv)) {
+        return { npv: NaN, dNpv: NaN, scale: NaN }
+      }
+      const deriv = t === 0 ? 0 : (-t * pv) / base
+      if (!Number.isFinite(deriv)) {
+        return { npv: NaN, dNpv: NaN, scale: NaN }
+      }
+      npv += pv
+      dNpv += deriv
+      scale += Math.abs(pv)
+    }
+
+    if (!Number.isFinite(npv) || !Number.isFinite(dNpv) || !Number.isFinite(scale)) {
+      return { npv: NaN, dNpv: NaN, scale: NaN }
+    }
+
+    return { npv, dNpv, scale }
+  }
+
+  // Phase 1: Damped Newton-Raphson starting at 10% annualized
+  let rate = 0.1 / 12
+  for (let i = 0; i < IRR_MAX_NEWTON_ITERS; i++) {
+    const { npv, dNpv, scale } = evaluate(rate)
+    if (isNpvConverged(npv, scale)) {
+      return annualizeMonthlyRate(rate)
+    }
+    if (!Number.isFinite(npv) || !Number.isFinite(dNpv) || Math.abs(dNpv) < 1e-14) {
+      break
+    }
+
+    const step = npv / dNpv
+    if (!Number.isFinite(step)) break
+
+    let nextRate = rate - step
+    if (!Number.isFinite(nextRate)) break
+
+    if (nextRate <= IRR_MIN_RATE) {
+      nextRate = rate + (IRR_MIN_RATE - rate) * 0.5
+    } else if (nextRate >= IRR_MAX_RATE) {
+      nextRate = rate + (IRR_MAX_RATE - rate) * 0.5
+    }
+    rate = nextRate
+  }
+
+  // Phase 2: NaN/Infinity-safe bracketed-bisection fallback
+  let prevRate: number | null = null
+  let prevNpv: number | null = null
+
+  for (const candidate of IRR_SCAN_GRID) {
+    const { npv, scale } = evaluate(candidate)
+    if (!Number.isFinite(npv) || !Number.isFinite(scale) || scale <= 0) {
+      continue
+    }
+    if (isNpvConverged(npv, scale)) {
+      return annualizeMonthlyRate(candidate)
+    }
+
+    if (prevRate !== null && prevNpv !== null && Math.sign(prevNpv) !== Math.sign(npv)) {
+      let lo = prevRate
+      let hi = candidate
+      let fLo = prevNpv
+
+      for (let iter = 0; iter < IRR_MAX_BISECTION_ITERS; iter++) {
+        const mid = lo + (hi - lo) / 2
+        const midEval = evaluate(mid)
+        if (!Number.isFinite(midEval.npv) || !Number.isFinite(midEval.scale)) {
+          break
+        }
+        if (isNpvConverged(midEval.npv, midEval.scale) || hi - lo <= IRR_BISECTION_X_TOL) {
+          return annualizeMonthlyRate(mid)
+        }
+        if (Math.sign(fLo) === Math.sign(midEval.npv)) {
+          lo = mid
+          fLo = midEval.npv
+        } else {
+          hi = mid
+        }
+      }
+
+      return annualizeMonthlyRate(lo + (hi - lo) / 2)
+    }
+
+    prevRate = candidate
+    prevNpv = npv
+  }
+
+  return 0
+}
+
+/**
+ * Backwards-compatible wrapper around calculateIRRFromCashFlows for regular contributions.
  */
 export const calculateIRR = (
   initialInvestment: number,
@@ -73,65 +270,25 @@ export const calculateIRR = (
   finalValue: number,
   totalMonths: number,
 ): number => {
-  // Cash flows:
+  if (!Number.isFinite(totalMonths) || totalMonths <= 0) return 0
+
+  const months = Math.floor(totalMonths)
+  const cashFlows = new Array<number>(months + 1).fill(0)
+
   // T=0: -Initial
-  // T=N*Interval: -Contribution (if T > 0 and T < totalMonths)
-  // T=totalMonths: +FinalValue
+  cashFlows[0] = -initialInvestment
 
-  // Initial guess: 10% annual
-  let rate = 0.1 / 12
-  const maxIterations = 50
-  const tolerance = 1e-7
-
-  for (let i = 0; i < maxIterations; i++) {
-    let npv = 0
-    let d_npv = 0 // Derivative of NPV
-
-    // T=0
-    npv += -initialInvestment
-    d_npv += 0
-
-    // Iterate through all months to place cashflows correctly
-    for (let t = 1; t <= totalMonths; t++) {
-      let cashFlow = 0
-
-      // Add final value at the end
-      if (t === totalMonths) {
-        cashFlow += finalValue
-      }
-
-      // Add contribution if it matches interval
-      // Note: Strategy applies contribution if (index % interval === 0) where index 0 is start.
-      // Usually index 0 = Initial. index 1...
-      // If Interval=1 (Monthly): Index 1, 2, 3... are contributions.
-      // If Interval=3 (Qtly): Index 3, 6, 9... are contributions.
-      if (t < totalMonths && t % contributionInterval === 0) {
-        cashFlow -= contributionAmount
-      }
-
-      if (cashFlow !== 0) {
-        const disc = Math.pow(1 + rate, t)
-        // Derivative of (1+r)^-t is -t * (1+r)^(-t-1)
-        const termVal = cashFlow / disc
-        const termDeriv = cashFlow * -t * Math.pow(1 + rate, -t - 1)
-
-        npv += termVal
-        d_npv += termDeriv
-      }
+  // T=1..totalMonths: sparse contributions (T < totalMonths) and final value (T === totalMonths)
+  for (let t = 1; t <= months; t++) {
+    if (t === months) {
+      cashFlows[t] += finalValue
     }
-
-    if (Math.abs(d_npv) < 1e-10) break // Avoid division by zero
-
-    const newRate = rate - npv / d_npv
-    if (Math.abs(newRate - rate) < tolerance) {
-      rate = newRate
-      break
+    if (t < months && contributionInterval > 0 && t % contributionInterval === 0) {
+      cashFlows[t] -= contributionAmount
     }
-    rate = newRate
   }
 
-  // Annualize
-  return (Math.pow(1 + rate, 12) - 1) * 100
+  return calculateIRRFromCashFlows(cashFlows)
 }
 
 /**
@@ -139,11 +296,14 @@ export const calculateIRR = (
  * Returns the maximum duration the portfolio spent below its previous peak
  */
 export const calculateMaxRecoveryTime = (history: PortfolioState[]): number => {
+  if (history.length === 0) return 0
+
   let peak = -Infinity
   let maxRecovery = 0
   let currentUnderperformingMonths = 0
 
   for (const state of history) {
+    if (!Number.isFinite(state.totalValue)) continue
     if (state.totalValue >= peak) {
       peak = state.totalValue
       if (currentUnderperformingMonths > maxRecovery) {
@@ -180,10 +340,16 @@ export const calculateAnnualReturns = (
     }
   })
 
-  return Object.entries(annualData).map(([year, data]) => ({
-    year,
-    return: data.start === 0 ? 0 : ((data.end - data.start) / data.start) * 100,
-  }))
+  return Object.entries(annualData).map(([year, data]) => {
+    if (!Number.isFinite(data.start) || !Number.isFinite(data.end) || data.start <= 0) {
+      return { year, return: 0 }
+    }
+    const ret = ((data.end - data.start) / data.start) * 100
+    return {
+      year,
+      return: Number.isFinite(ret) ? ret : 0,
+    }
+  })
 }
 
 /**
@@ -193,8 +359,13 @@ export const calculateRealValue = (
   nominalValue: number,
   annualInflation: number,
   years: number,
-) => {
-  return nominalValue / Math.pow(1 + annualInflation / 100, years)
+): number => {
+  if (!Number.isFinite(nominalValue)) return 0
+  if (!Number.isFinite(years) || years <= 0) return nominalValue
+  const factor = 1 + annualInflation / 100
+  if (!Number.isFinite(factor) || factor <= 0) return nominalValue
+  const realValue = nominalValue / Math.pow(factor, years)
+  return Number.isFinite(realValue) ? realValue : nominalValue
 }
 
 export const calculateUlcerIndex = (history: PortfolioState[]): number => {
@@ -204,15 +375,19 @@ export const calculateUlcerIndex = (history: PortfolioState[]): number => {
   let sumSquaredDrawdowns = 0
 
   history.forEach((state) => {
+    if (!Number.isFinite(state.totalValue)) return
     if (state.totalValue > peak) {
       peak = state.totalValue
     }
 
     if (peak > 0) {
       const drawdownPct = ((peak - state.totalValue) / peak) * 100
-      sumSquaredDrawdowns += drawdownPct * drawdownPct
+      if (Number.isFinite(drawdownPct)) {
+        sumSquaredDrawdowns += drawdownPct * drawdownPct
+      }
     }
   })
 
-  return Math.sqrt(sumSquaredDrawdowns / history.length)
+  const result = Math.sqrt(sumSquaredDrawdowns / history.length)
+  return Number.isFinite(result) ? result : 0
 }
