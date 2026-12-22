@@ -67,7 +67,9 @@ const SOLVENCY_PROFILES: Profile[] = [
   },
   {
     id: 'oklrsz25f',
-    name: '台灣433聰明再平衡 質押借款利息3%，最多每年借款2.6% total assets LTV 60% 失敗',
+    // Option A: With corrected prior-December closing QLD baseline, 2006-12 captures
+    // full-year QLD profit and 2009-03 trough LTV stays at 59.96% (< 60%), so it survives.
+    name: '台灣433聰明再平衡 質押借款利息3%，最多每年借款2.6% total assets LTV 60% 存活',
     color: '#475569',
     strategyType: 'SMART',
     config: {
@@ -89,6 +91,36 @@ const SOLVENCY_PROFILES: Profile[] = [
         maxLtv: 60,
         withdrawType: 'FIXED',
         withdrawValue: 26000,
+        inflationRate: 0,
+        interestType: 'CAPITALIZED',
+        ltvBasis: 'TOTAL_ASSETS',
+      },
+    },
+  },
+  {
+    id: 'tw433_27000_fail',
+    name: '台灣433聰明再平衡 質押借款利息3%，最多每年借款2.7% total assets LTV 60% 失敗',
+    color: '#475569',
+    strategyType: 'SMART',
+    config: {
+      initialCapital: 1000000,
+      contributionAmount: 0,
+      contributionIntervalMonths: 1,
+      yearlyContributionMonth: 12,
+      qqqWeight: 40,
+      qldWeight: 30,
+      contributionQqqWeight: 0,
+      contributionQldWeight: 0,
+      cashYieldAnnual: 3.5,
+      leverage: {
+        enabled: true,
+        interestRate: 3,
+        qqqPledgeRatio: 0.6,
+        qldPledgeRatio: 0.6,
+        cashPledgeRatio: 0.6,
+        maxLtv: 60,
+        withdrawType: 'FIXED',
+        withdrawValue: 27000,
         inflationRate: 0,
         interestType: 'CAPITALIZED',
         ltvBasis: 'TOTAL_ASSETS',
@@ -127,7 +159,7 @@ const SOLVENCY_PROFILES: Profile[] = [
   },
   {
     id: 'hmky3xsko',
-    name: '80 20 每月花2250年花2.7% 年度再平衡最後資產高過原始資產一百萬 成功',
+    name: '80 20 每月花2250年花2.7% 年度再平衡 存活',
     color: '#9333ea',
     strategyType: 'REBALANCE',
     config: {
@@ -193,7 +225,7 @@ describe('Standardized Solvency Backtests', () => {
       const strategy = getStrategyByType(profile.strategyType)
       const result = runBacktest(MARKET_DATA, strategy, profile.config, profile.name)
 
-      const shouldBankrupt = profile.id === 'oklrsz25f' || profile.id === '6qrqgep01'
+      const shouldBankrupt = profile.id === 'tw433_27000_fail' || profile.id === '6qrqgep01'
 
       if (shouldBankrupt) {
         expect(result.isBankrupt).toBe(true)
@@ -203,7 +235,7 @@ describe('Standardized Solvency Backtests', () => {
       }
 
       // Additional checks for specific IDs if needed
-      if (profile.id === '2' || profile.id === '3n492d5zo') {
+      if (profile.id === '2' || profile.id === '3n492d5zo' || profile.id === 'oklrsz25f') {
         expect(result.metrics.finalBalance).toBeGreaterThan(0)
       }
 

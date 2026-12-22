@@ -1,4 +1,5 @@
 import { AssetConfig, PortfolioState, StrategyFunction, StrategyType } from '../types'
+import { isContributionMonth, normalizeAllocationWeights } from './accounting'
 
 interface CashAdequacyResult {
   isAdequate: boolean
@@ -6,29 +7,36 @@ interface CashAdequacyResult {
   targetCash: number
 }
 
-const getAssetAllocation = (config: AssetConfig) => {
-  const cashWeight = Math.max(0, 100 - config.qqqWeight - config.qldWeight)
-  return {
-    qqq: config.qqqWeight / 100,
-    qld: config.qldWeight / 100,
-    cash: cashWeight / 100,
-  }
-}
-
-interface StrategyMemory {
+interface StrategyMemory extends Record<string, unknown> {
   currentYear?: number
   yearInflow?: number
   startQLDVal?: number
+  endQldVal?: number
   lastAction?: string
 }
 
-const getContributionAllocation = (config: AssetConfig) => {
-  const cashWeight = Math.max(0, 100 - config.contributionQqqWeight - config.contributionQldWeight)
-  return {
-    qqq: config.contributionQqqWeight / 100,
-    qld: config.contributionQldWeight / 100,
-    cash: cashWeight / 100,
+const SHARE_DUST_EPSILON = 1e-12
+
+const clampRemainingShares = (remaining: number): number => {
+  if (remaining < 0 && remaining >= -SHARE_DUST_EPSILON) {
+    return 0
   }
+  return Math.max(0, remaining)
+}
+
+const executeProfitHarvest = (
+  state: PortfolioState,
+  profit: number,
+  currentQLDVal: number,
+  qldClose: number,
+): number => {
+  const actualSellAmount = Math.max(0, Math.min(profit / 3, currentQLDVal))
+  if (actualSellAmount <= 0 || qldClose <= 0) {
+    return 0
+  }
+  const sharesToSell = actualSellAmount / qldClose
+  state.shares.QLD = clampRemainingShares(state.shares.QLD - sharesToSell)
+  return actualSellAmount
 }
 
 /**
@@ -39,39 +47,33 @@ const getContributionAllocation = (config: AssetConfig) => {
  */
 export const strategyNoRebalance: StrategyFunction = (state, marketData, config, monthIndex) => {
   const isFirstMonth = monthIndex === 0
-  const newState = { ...state, date: marketData.date }
+  const newState: PortfolioState = {
+    ...state,
+    date: marketData.date,
+    shares: { ...state.shares },
+    strategyMemory: { ...state.strategyMemory },
+  }
 
   if (isFirstMonth) {
-    const weights = getAssetAllocation(config)
+    const weights = normalizeAllocationWeights(config.qqqWeight, config.qldWeight)
     newState.shares = {
       QQQ: (config.initialCapital * weights.qqq) / marketData.qqqClose,
       QLD: (config.initialCapital * weights.qld) / marketData.qldClose,
     }
     newState.cashBalance = config.initialCapital * weights.cash
-  } else {
-    // DCA Logic: Check if this month is a contribution month
-    const currentMonth = parseInt(marketData.date.substring(5, 7)) // 1-12
+  } else if (isContributionMonth(marketData.date, monthIndex, config)) {
+    const contribWeights = normalizeAllocationWeights(
+      config.contributionQqqWeight,
+      config.contributionQldWeight,
+    )
 
-    let isContributionMonth = false
-    if (config.contributionIntervalMonths === 12) {
-      // Yearly: Check if current calendar month matches yearlyContributionMonth (default December=12)
-      isContributionMonth = currentMonth === (config.yearlyContributionMonth || 12)
-    } else {
-      // Monthly/Quarterly: Use modulo logic
-      isContributionMonth = monthIndex % config.contributionIntervalMonths === 0
-    }
+    const qqqBuy = config.contributionAmount * contribWeights.qqq
+    const qldBuy = config.contributionAmount * contribWeights.qld
+    const cashAdd = config.contributionAmount * contribWeights.cash
 
-    if (isContributionMonth) {
-      const contribWeights = getContributionAllocation(config)
-
-      const qqqBuy = config.contributionAmount * contribWeights.qqq
-      const qldBuy = config.contributionAmount * contribWeights.qld
-      const cashAdd = config.contributionAmount * contribWeights.cash
-
-      newState.shares.QQQ += qqqBuy / marketData.qqqClose
-      newState.shares.QLD += qldBuy / marketData.qldClose
-      newState.cashBalance += cashAdd
-    }
+    newState.shares.QQQ += qqqBuy / marketData.qqqClose
+    newState.shares.QLD += qldBuy / marketData.qldClose
+    newState.cashBalance += cashAdd
   }
 
   newState.totalValue =
@@ -95,7 +97,7 @@ export const strategyRebalance: StrategyFunction = (state, marketData, config, m
   // Rebalance in January (Month 0) - but not the very first month of simulation
   if (currentMonth === 0 && !isFirstMonth) {
     const totalVal = newState.totalValue
-    const targetWeights = getAssetAllocation(config) // Rebalance to TARGET portfolio
+    const targetWeights = normalizeAllocationWeights(config.qqqWeight, config.qldWeight)
 
     // Reset shares to target weights
     newState.shares.QQQ = (totalVal * targetWeights.qqq) / marketData.qqqClose
@@ -114,7 +116,7 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
   const isFirstMonth = monthIndex === 0
 
   // 1. Initialize or copy memory
-  const memory = { ...(state.strategyMemory as unknown as StrategyMemory) }
+  const memory: StrategyMemory = { ...state.strategyMemory }
   const currentYear = parseInt(marketData.date.substring(0, 4))
   const currentMonth = parseInt(marketData.date.substring(5, 7)) - 1
 
@@ -124,7 +126,7 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
     memory.yearInflow = 0
 
     if (!isFirstMonth) {
-      memory.startQLDVal = state.shares.QLD * marketData.qldClose
+      memory.startQLDVal = memory.endQldVal ?? state.shares.QLD * marketData.qldClose
     }
   }
 
@@ -137,10 +139,12 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
   }
 
   // Track inflow into QLD specifically for the logic "QLD Profit"
-  const contribWeights = getContributionAllocation(config)
-  // Check if we actually contributed this month
-  const isContributionMonth = !isFirstMonth && monthIndex % config.contributionIntervalMonths === 0
-  const qldContribution = isContributionMonth ? config.contributionAmount * contribWeights.qld : 0
+  const contribWeights = normalizeAllocationWeights(
+    config.contributionQqqWeight,
+    config.contributionQldWeight,
+  )
+  const contributed = isContributionMonth(marketData.date, monthIndex, config)
+  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
 
   memory.yearInflow = (memory.yearInflow || 0) + qldContribution
 
@@ -151,14 +155,17 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
     const profit = currentQLDVal - ((memory.startQLDVal || 0) + (memory.yearInflow || 0))
 
     if (profit > 0) {
-      // Rule: Sell 1/3 of Profit -> Cash
-      const sellAmount = profit / 3
-      const sharesToSell = sellAmount / marketData.qldClose
-
-      newState.shares.QLD = Math.max(0, newState.shares.QLD - sharesToSell)
-      newState.cashBalance += sellAmount
-
-      memory.lastAction = `Sold Profit ${sellAmount.toFixed(2)}`
+      // Rule: Sell 1/3 of Profit -> Cash (clamped to current QLD value)
+      const actualSellAmount = executeProfitHarvest(
+        newState,
+        profit,
+        currentQLDVal,
+        marketData.qldClose,
+      )
+      if (actualSellAmount > 0) {
+        newState.cashBalance += actualSellAmount
+        memory.lastAction = `Sold Profit ${actualSellAmount.toFixed(2)}`
+      }
     } else {
       // Rule: Buy 2% of Total Portfolio Value using Cash
       const buyAmount = newState.totalValue * 0.02
@@ -174,6 +181,8 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
       }
     }
   }
+
+  memory.endQldVal = newState.shares.QLD * marketData.qldClose
 
   newState.totalValue =
     newState.shares.QQQ * marketData.qqqClose +
@@ -208,7 +217,7 @@ const checkCashAdequacy = (state: PortfolioState, config: AssetConfig): CashAdeq
  */
 export const strategyFlexible1: StrategyFunction = (state, marketData, config, monthIndex) => {
   const isFirstMonth = monthIndex === 0
-  const memory = { ...(state.strategyMemory as unknown as StrategyMemory) }
+  const memory: StrategyMemory = { ...state.strategyMemory }
   const currentYear = parseInt(marketData.date.substring(0, 4))
   const currentMonth = parseInt(marketData.date.substring(5, 7)) - 1
 
@@ -217,7 +226,7 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
     memory.currentYear = currentYear
     memory.yearInflow = 0
     if (!isFirstMonth) {
-      memory.startQLDVal = state.shares.QLD * marketData.qldClose
+      memory.startQLDVal = memory.endQldVal ?? state.shares.QLD * marketData.qldClose
     }
   }
 
@@ -229,9 +238,12 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
   }
 
   // Track Inflow
-  const contribWeights = getContributionAllocation(config)
-  const isContributionMonth = !isFirstMonth && monthIndex % config.contributionIntervalMonths === 0
-  const qldContribution = isContributionMonth ? config.contributionAmount * contribWeights.qld : 0
+  const contribWeights = normalizeAllocationWeights(
+    config.contributionQqqWeight,
+    config.contributionQldWeight,
+  )
+  const contributed = isContributionMonth(marketData.date, monthIndex, config)
+  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
   memory.yearInflow = (memory.yearInflow || 0) + qldContribution
 
   // End of Year Logic
@@ -243,12 +255,17 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
     if (!isAdequate) {
       // Defensive Mode
       if (profit > 0) {
-        // Bull: Sell 1/3 QLD Profit -> Cash
-        const sellAmount = profit / 3
-        const sharesToSell = sellAmount / marketData.qldClose
-        newState.shares.QLD = Math.max(0, newState.shares.QLD - sharesToSell)
-        newState.cashBalance += sellAmount
-        memory.lastAction = `Defensive: Harvest Cash ${sellAmount.toFixed(0)}`
+        // Bull: Sell 1/3 QLD Profit -> Cash (clamped to current QLD value)
+        const actualSellAmount = executeProfitHarvest(
+          newState,
+          profit,
+          currentQLDVal,
+          marketData.qldClose,
+        )
+        if (actualSellAmount > 0) {
+          newState.cashBalance += actualSellAmount
+          memory.lastAction = `Defensive: Harvest Cash ${actualSellAmount.toFixed(0)}`
+        }
       } else {
         // Bear: Sell 2% Total Value (QQQ) -> Buy QLD
         const transferAmount = newState.totalValue * 0.02
@@ -261,21 +278,24 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
           const qqqSharesToSell = actualTransfer / marketData.qqqClose
           const qldSharesToBuy = actualTransfer / marketData.qldClose
 
-          newState.shares.QQQ = Math.max(0, newState.shares.QQQ - qqqSharesToSell)
+          newState.shares.QQQ = clampRemainingShares(newState.shares.QQQ - qqqSharesToSell)
           newState.shares.QLD += qldSharesToBuy
           memory.lastAction = `Defensive: Rebalance QQQ->QLD ${actualTransfer.toFixed(0)}`
         }
       }
     } else {
       // Cash Adequate -> Smart Rebalance Logic
-      // Note: "Smart" normally sells profit to Cash or buys dip with Cash.
-      // Since we have adequate cash, this is fine.
       if (profit > 0) {
-        const sellAmount = profit / 3
-        const sharesToSell = sellAmount / marketData.qldClose
-        newState.shares.QLD = Math.max(0, newState.shares.QLD - sharesToSell)
-        newState.cashBalance += sellAmount
-        memory.lastAction = `Adequate: Smart Profit ${sellAmount.toFixed(0)}`
+        const actualSellAmount = executeProfitHarvest(
+          newState,
+          profit,
+          currentQLDVal,
+          marketData.qldClose,
+        )
+        if (actualSellAmount > 0) {
+          newState.cashBalance += actualSellAmount
+          memory.lastAction = `Adequate: Smart Profit ${actualSellAmount.toFixed(0)}`
+        }
       } else {
         const buyAmount = newState.totalValue * 0.02
         const actualBuyAmount = Math.min(buyAmount, newState.cashBalance)
@@ -288,6 +308,8 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
       }
     }
   }
+
+  memory.endQldVal = newState.shares.QLD * marketData.qldClose
 
   // Recalculate Totals
   newState.totalValue =
@@ -310,7 +332,7 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
  */
 export const strategyFlexible2: StrategyFunction = (state, marketData, config, monthIndex) => {
   const isFirstMonth = monthIndex === 0
-  const memory = { ...(state.strategyMemory as unknown as StrategyMemory) }
+  const memory: StrategyMemory = { ...state.strategyMemory }
   const currentYear = parseInt(marketData.date.substring(0, 4))
   const currentMonth = parseInt(marketData.date.substring(5, 7)) - 1
 
@@ -318,7 +340,7 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
     memory.currentYear = currentYear
     memory.yearInflow = 0
     if (!isFirstMonth) {
-      memory.startQLDVal = state.shares.QLD * marketData.qldClose
+      memory.startQLDVal = memory.endQldVal ?? state.shares.QLD * marketData.qldClose
     }
   }
 
@@ -328,9 +350,12 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
     memory.startQLDVal = newState.shares.QLD * marketData.qldClose
   }
 
-  const contribWeights = getContributionAllocation(config)
-  const isContributionMonth = !isFirstMonth && monthIndex % config.contributionIntervalMonths === 0
-  const qldContribution = isContributionMonth ? config.contributionAmount * contribWeights.qld : 0
+  const contribWeights = normalizeAllocationWeights(
+    config.contributionQqqWeight,
+    config.contributionQldWeight,
+  )
+  const contributed = isContributionMonth(marketData.date, monthIndex, config)
+  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
   memory.yearInflow = (memory.yearInflow || 0) + qldContribution
 
   if (currentMonth === 11) {
@@ -341,11 +366,16 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
     if (!isAdequate) {
       // Fallback to Defensive (Same as Flex 1)
       if (profit > 0) {
-        const sellAmount = profit / 3
-        const sharesToSell = sellAmount / marketData.qldClose
-        newState.shares.QLD -= sharesToSell
-        newState.cashBalance += sellAmount
-        memory.lastAction = `Defensive: Harvest Cash ${sellAmount.toFixed(0)}`
+        const actualSellAmount = executeProfitHarvest(
+          newState,
+          profit,
+          currentQLDVal,
+          marketData.qldClose,
+        )
+        if (actualSellAmount > 0) {
+          newState.cashBalance += actualSellAmount
+          memory.lastAction = `Defensive: Harvest Cash ${actualSellAmount.toFixed(0)}`
+        }
       } else {
         const transferAmount = newState.totalValue * 0.02
         const qqqVal = newState.shares.QQQ * marketData.qqqClose
@@ -354,24 +384,28 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
         if (actualTransfer > 0) {
           const qqqSharesToSell = actualTransfer / marketData.qqqClose
           const qldSharesToBuy = actualTransfer / marketData.qldClose
-          newState.shares.QQQ = Math.max(0, newState.shares.QQQ - qqqSharesToSell)
+          newState.shares.QQQ = clampRemainingShares(newState.shares.QQQ - qqqSharesToSell)
           newState.shares.QLD += qldSharesToBuy
           memory.lastAction = `Defensive: Rebalance QQQ->QLD ${actualTransfer.toFixed(0)}`
         }
       }
     } else {
       // Aggressive Mode
-      if (profit > 0) {
-        // Bull: Sell 1/3 Profit -> Buy QQQ
-        const sellAmount = profit / 3
-        const sharesToSell = sellAmount / marketData.qldClose
-        const sharesToBuyQQQ = sellAmount / marketData.qqqClose
-
-        newState.shares.QLD -= sharesToSell
-        newState.shares.QQQ += sharesToBuyQQQ
-        // Cash remains unchanged
-        memory.lastAction = `Aggressive: Profit to QQQ ${sellAmount.toFixed(0)}`
-      } else {
+      if (profit > 0 && marketData.qqqClose > 0) {
+        // Bull: Sell 1/3 Profit -> Buy QQQ (clamped to current QLD value)
+        const actualSellAmount = executeProfitHarvest(
+          newState,
+          profit,
+          currentQLDVal,
+          marketData.qldClose,
+        )
+        if (actualSellAmount > 0) {
+          const sharesToBuyQQQ = actualSellAmount / marketData.qqqClose
+          newState.shares.QQQ += sharesToBuyQQQ
+          // Cash remains unchanged
+          memory.lastAction = `Aggressive: Profit to QQQ ${actualSellAmount.toFixed(0)}`
+        }
+      } else if (profit <= 0) {
         // Bear: Smart Rebalance (Buy Dip with Cash)
         const buyAmount = newState.totalValue * 0.02
         const actualBuyAmount = Math.min(buyAmount, newState.cashBalance)
@@ -384,6 +418,8 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
       }
     }
   }
+
+  memory.endQldVal = newState.shares.QLD * marketData.qldClose
 
   newState.totalValue =
     newState.shares.QQQ * marketData.qqqClose +

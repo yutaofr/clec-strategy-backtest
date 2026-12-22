@@ -127,7 +127,197 @@ describe('Strategies', () => {
       expect(newState.strategyMemory.startQLDVal).toBeDefined()
     })
 
-    // More complex tests for profit taking/dip buying could be added here
-    // simulating a December check.
+    it('aligns yearly contributions to yearlyContributionMonth on non-January start', () => {
+      const yearlyConfig: AssetConfig = {
+        ...mockConfig,
+        contributionAmount: 1000,
+        contributionIntervalMonths: 12,
+        yearlyContributionMonth: 12,
+        contributionQqqWeight: 0,
+        contributionQldWeight: 100,
+      }
+
+      const startState = strategySmart(
+        mockState,
+        { ...mockMarketData, date: '2000-03-01', qqqClose: 100, qldClose: 50 },
+        yearlyConfig,
+        0,
+      )
+      expect(startState.strategyMemory.yearInflow).toBe(0)
+
+      // December 2000 is monthIndex 9 from March 2000 start -> should contribute here
+      const dec2000 = strategySmart(
+        startState,
+        { ...mockMarketData, date: '2000-12-01', qqqClose: 100, qldClose: 50 },
+        yearlyConfig,
+        9,
+      )
+      expect(dec2000.strategyMemory.yearInflow).toBe(1000)
+      expect(dec2000.shares.QLD).toBeCloseTo(startState.shares.QLD + 20)
+
+      // January 2001 resets yearInflow and carries endQldVal
+      const jan2001 = strategySmart(
+        dec2000,
+        { ...mockMarketData, date: '2001-01-01', qqqClose: 100, qldClose: 50 },
+        yearlyConfig,
+        10,
+      )
+      expect(jan2001.strategyMemory.yearInflow).toBe(0)
+
+      // March 2001 is monthIndex 12 -> must NOT contribute on anniversary month
+      const mar2001 = strategySmart(
+        jan2001,
+        { ...mockMarketData, date: '2001-03-01', qqqClose: 100, qldClose: 50 },
+        yearlyConfig,
+        12,
+      )
+      expect(mar2001.strategyMemory.yearInflow).toBe(0)
+      expect(mar2001.shares.QLD).toBeCloseTo(jan2001.shares.QLD)
+    })
+
+    it('carries prior December closing QLD value as next year startQLDVal baseline', () => {
+      const noContribConfig: AssetConfig = {
+        ...mockConfig,
+        contributionAmount: 0,
+        qqqWeight: 0,
+        qldWeight: 100,
+      }
+
+      // Initialize at 2000-12-01 with $10,000 QLD (100 shares @ $100)
+      const dec2000 = strategySmart(
+        mockState,
+        { ...mockMarketData, date: '2000-12-01', qqqClose: 100, qldClose: 100 },
+        noContribConfig,
+        0,
+      )
+      expect(dec2000.shares.QLD * 100).toBeCloseTo(10000)
+
+      // January 2001: QLD rallies +50% to $150 (value $15,000)
+      // Baseline must stay at prior December closing value ($10,000), not $15,000
+      const jan2001 = strategySmart(
+        dec2000,
+        { ...mockMarketData, date: '2001-01-01', qqqClose: 100, qldClose: 150 },
+        noContribConfig,
+        1,
+      )
+      expect(jan2001.strategyMemory.startQLDVal).toBeCloseTo(10000)
+
+      // December 2001: price stays at $150 -> full $5,000 rally counts as 2001 profit
+      const dec2001 = strategySmart(
+        jan2001,
+        { ...mockMarketData, date: '2001-12-01', qqqClose: 100, qldClose: 150 },
+        noContribConfig,
+        12,
+      )
+      expect(dec2001.cashBalance).toBeCloseTo(5000 / 3)
+      expect(dec2001.totalValue).toBeCloseTo(15000)
+    })
+
+    it('caps QLD profit-harvest sell at currentQLDVal to preserve dollar conservation', () => {
+      const noContribConfig: AssetConfig = {
+        ...mockConfig,
+        contributionAmount: 0,
+      }
+      const state: PortfolioState = {
+        ...mockState,
+        date: '2020-11-01',
+        shares: { QQQ: 50, QLD: 30 }, // QLD value = 30 * 100 = 3,000
+        cashBalance: 1000,
+        totalValue: 9000,
+        strategyMemory: {
+          currentYear: 2020,
+          startQLDVal: 1000,
+          yearInflow: -12000, // Makes profit = 3000 - (1000 - 12000) = 14000, profit/3 = 4666.67 > 3000
+        },
+      }
+      const decData: MarketDataRow = {
+        ...mockMarketData,
+        date: '2020-12-01',
+        qqqClose: 100,
+        qldClose: 100,
+      }
+
+      const newState = strategySmart(state, decData, noContribConfig, 11)
+
+      expect(newState.shares.QLD).toBe(0)
+      expect(newState.cashBalance).toBeCloseTo(4000) // 1000 + exact 3000 QLD sold
+      expect(newState.totalValue).toBeCloseTo(9000)
+    })
+  })
+
+  describe('immutability and weight normalization', () => {
+    it('does not mutate inputState.shares or inputState.strategyMemory', () => {
+      const baseState: PortfolioState = {
+        ...mockState,
+        date: '2020-11-01',
+        shares: { QQQ: 20, QLD: 40 },
+        cashBalance: 5000,
+        totalValue: 9000,
+        strategyMemory: {
+          currentYear: 2020,
+          startQLDVal: 1000,
+          yearInflow: 0,
+        },
+      }
+      const decData: MarketDataRow = {
+        ...mockMarketData,
+        date: '2020-12-01',
+        qqqClose: 100,
+        qldClose: 100,
+      }
+      const janData: MarketDataRow = {
+        ...mockMarketData,
+        date: '2021-01-01',
+        qqqClose: 100,
+        qldClose: 100,
+      }
+
+      const originalShares = structuredClone(baseState.shares)
+      const originalMemory = structuredClone(baseState.strategyMemory)
+
+      strategyNoRebalance(baseState, decData, mockConfig, 11)
+      expect(baseState.shares).toEqual(originalShares)
+      expect(baseState.strategyMemory).toEqual(originalMemory)
+
+      strategyRebalance(baseState, janData, mockConfig, 12)
+      expect(baseState.shares).toEqual(originalShares)
+      expect(baseState.strategyMemory).toEqual(originalMemory)
+
+      strategySmart(baseState, decData, mockConfig, 11)
+      expect(baseState.shares).toEqual(originalShares)
+      expect(baseState.strategyMemory).toEqual(originalMemory)
+    })
+
+    it('normalizes weights > 100 so initial capital is strictly conserved', () => {
+      const overweightConfig: AssetConfig = {
+        ...mockConfig,
+        qqqWeight: 80,
+        qldWeight: 40,
+        contributionQqqWeight: 80,
+        contributionQldWeight: 40,
+      }
+
+      const initState = strategyNoRebalance(mockState, mockMarketData, overweightConfig, 0)
+      expect(initState.cashBalance).toBe(0)
+      expect(initState.totalValue).toBeCloseTo(overweightConfig.initialCapital)
+      expect(initState.shares.QQQ * mockMarketData.qqqClose).toBeCloseTo(
+        (overweightConfig.initialCapital * 80) / 120,
+      )
+      expect(initState.shares.QLD * mockMarketData.qldClose).toBeCloseTo(
+        (overweightConfig.initialCapital * 40) / 120,
+      )
+
+      // Subsequent DCA contribution must also be conserved
+      const dcaState = strategyNoRebalance(
+        initState,
+        { ...mockMarketData, date: '2020-02-01' },
+        overweightConfig,
+        1,
+      )
+      expect(dcaState.cashBalance).toBe(0)
+      expect(dcaState.totalValue).toBeCloseTo(
+        overweightConfig.initialCapital + overweightConfig.contributionAmount,
+      )
+    })
   })
 })
