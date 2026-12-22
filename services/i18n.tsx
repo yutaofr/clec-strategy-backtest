@@ -207,6 +207,16 @@ export const dictionaries: Record<Language, Translations> = {
     bankruptcyAlert: 'Bankruptcy Alert',
     bankruptcyDesc:
       'The following strategies failed adequacy checks (Debt > Max LTV) and were liquidated:',
+    bankruptcyDescLtv:
+      'The following strategies failed adequacy checks (Debt > Max LTV) and were liquidated:',
+    bankruptcyDescNegativeCash:
+      'The following strategies ran out of cash (negative cash balance) and were liquidated:',
+    bankruptcyDescNegativeShares:
+      'The following strategies depleted share holdings (negative share balance) and were liquidated:',
+    bankruptcyDescMixed: 'The following strategies failed solvency checks and were liquidated:',
+    bankruptcyReasonLtv: 'LTV exceeded',
+    bankruptcyReasonNegativeCash: 'Negative cash',
+    bankruptcyReasonNegativeShares: 'Negative shares',
     portfolioGrowth: 'Portfolio Growth (Net Equity)',
     historicalDrawdown: 'Historical Drawdown',
     cashAllocationAnalysis: 'Cash Allocation Analysis',
@@ -438,6 +448,17 @@ export const dictionaries: Record<Language, Translations> = {
     bankruptcyAlert: 'Alerte Faillite',
     bankruptcyDesc:
       'Les stratégies suivantes ont échoué aux contrôles de solvabilité et ont été liquidées :',
+    bankruptcyDescLtv:
+      'Les stratégies suivantes ont dépassé le LTV maximal (Dette > LTV Max) et ont été liquidées :',
+    bankruptcyDescNegativeCash:
+      'Les stratégies suivantes ont épuisé leurs liquidités (solde cash négatif) et ont été liquidées :',
+    bankruptcyDescNegativeShares:
+      'Les stratégies suivantes ont épuisé leurs titres (solde de parts négatif) et ont été liquidées :',
+    bankruptcyDescMixed:
+      'Les stratégies suivantes ont échoué aux contrôles de solvabilité et ont été liquidées :',
+    bankruptcyReasonLtv: 'LTV dépassé',
+    bankruptcyReasonNegativeCash: 'Cash négatif',
+    bankruptcyReasonNegativeShares: 'Parts négatives',
     portfolioGrowth: 'Croissance du Portefeuille (Actif Net)',
     historicalDrawdown: 'Drawdown historique',
     cashAllocationAnalysis: 'Analyse Allocation Cash',
@@ -669,6 +690,13 @@ export const dictionaries: Record<Language, Translations> = {
     recoveryMonths: '个月',
     bankruptcyAlert: '破产警报',
     bankruptcyDesc: '以下策略未能满足适足率检查 (负债 > Max LTV) 并已被清算：',
+    bankruptcyDescLtv: '以下策略未能满足适足率检查 (负债 > Max LTV) 并已被清算：',
+    bankruptcyDescNegativeCash: '以下策略现金耗尽（现金余额为负）并已被清算：',
+    bankruptcyDescNegativeShares: '以下策略持仓耗尽（股数余额为负）并已被清算：',
+    bankruptcyDescMixed: '以下策略未能通过偿付能力检查并已被清算：',
+    bankruptcyReasonLtv: '超出 LTV 上限',
+    bankruptcyReasonNegativeCash: '现金为负',
+    bankruptcyReasonNegativeShares: '股数为负',
     portfolioGrowth: '资产增长趋势 (净值)',
     historicalDrawdown: '历史回撤',
     cashAllocationAnalysis: '现金仓位分析',
@@ -890,6 +918,13 @@ export const dictionaries: Record<Language, Translations> = {
     recoveryMonths: '個月',
     bankruptcyAlert: '破產警報',
     bankruptcyDesc: '以下策略未能滿足適足率檢查 (負債 > Max LTV) 並已被清算：',
+    bankruptcyDescLtv: '以下策略未能滿足適足率檢查 (負債 > Max LTV) 並已被清算：',
+    bankruptcyDescNegativeCash: '以下策略現金耗盡（現金餘額為負）並已被清算：',
+    bankruptcyDescNegativeShares: '以下策略持倉耗盡（股數餘額為負）並已被清算：',
+    bankruptcyDescMixed: '以下策略未能通過償付能力檢查並已被清算：',
+    bankruptcyReasonLtv: '超出 LTV 上限',
+    bankruptcyReasonNegativeCash: '現金為負',
+    bankruptcyReasonNegativeShares: '股數為負',
     portfolioGrowth: '資產增長趨勢 (淨值)',
     historicalDrawdown: '歷史回撤',
     cashAllocationAnalysis: '現金倉位分析',
