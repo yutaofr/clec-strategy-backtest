@@ -137,4 +137,80 @@ describe('Negative Cash Bankruptcy', () => {
     expect(result.history[1].shares).toEqual({ QQQ: 0, QLD: 0 })
     expect(result.history[1].cashBalance).toBe(0)
   })
+
+  it('should skip leverage borrowing and reset ltv to 0 when leveraged January negative DCA triggers NEGATIVE_CASH', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 4000
+    config.contributionAmount = -5000
+    config.contributionIntervalMonths = 1
+    config.qqqWeight = 0
+    config.qldWeight = 0
+    config.contributionQqqWeight = 0
+    config.contributionQldWeight = 0
+    config.leverage = {
+      ...config.leverage,
+      enabled: true,
+      withdrawType: 'FIXED',
+      withdrawValue: 1000,
+      maxLtv: 80,
+    }
+
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+      { date: '2021-01-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+    ]
+    const result = runBacktest(data, strategyNoRebalance, config, 'LevNegCash')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_CASH')
+    expect(result.bankruptcyDate).toBe('2021-01-01')
+    expect(result.history[0].ltv).toBeGreaterThan(0)
+    expect(result.history[1].ltv).toBe(0)
+    expect(
+      result.history[1].events.every(
+        (e) =>
+          e.type !== 'DEBT_INC' &&
+          !e.description.includes('Loan') &&
+          !e.description.includes('Living Expense Withdrawal'),
+      ),
+    ).toBe(true)
+  })
+
+  it('should skip leverage borrowing and reset ltv to 0 when leveraged January negative DCA triggers NEGATIVE_SHARES', () => {
+    const config = createBaseConfig()
+    config.initialCapital = 4000
+    config.contributionAmount = -5000
+    config.contributionIntervalMonths = 1
+    config.qqqWeight = 100
+    config.qldWeight = 0
+    config.contributionQqqWeight = 100
+    config.contributionQldWeight = 0
+    config.leverage = {
+      ...config.leverage,
+      enabled: true,
+      withdrawType: 'FIXED',
+      withdrawValue: 1000,
+      maxLtv: 80,
+    }
+
+    const data: MarketDataRow[] = [
+      { date: '2020-12-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+      { date: '2021-01-01', qqqClose: 100, qqqLow: 100, qldClose: 100, qldLow: 100 },
+    ]
+    const result = runBacktest(data, strategyNoRebalance, config, 'LevNegShares')
+
+    expect(result.isBankrupt).toBe(true)
+    expect(result.bankruptcyReason).toBe('NEGATIVE_SHARES')
+    expect(result.bankruptcyDate).toBe('2021-01-01')
+    expect(result.history[0].ltv).toBeGreaterThan(0)
+    expect(result.history[1].ltv).toBe(0)
+    expect(
+      result.history[1].events.every(
+        (e) =>
+          e.type !== 'DEBT_INC' &&
+          !e.description.includes('Loan') &&
+          !e.description.includes('Living Expense Withdrawal'),
+      ),
+    ).toBe(true)
+  })
 })

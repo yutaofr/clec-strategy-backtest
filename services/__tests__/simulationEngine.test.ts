@@ -538,6 +538,8 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       expect(result.metrics.calmarRatio).toBe(-100)
       expect(result.metrics.cagr).toBe(-100)
       expect(result.metrics.irr).toBe(-100)
+      expect(result.metrics.painIndex).toBe(100)
+      expect(result.metrics.worstYearReturn).toBe(-100)
       expect(result.metrics.sharpeRatio).toBe(0)
       expect(result.history[0].shares).toEqual({ QQQ: 0, QLD: 0 })
       expect(result.history[0].cashBalance).toBe(0)

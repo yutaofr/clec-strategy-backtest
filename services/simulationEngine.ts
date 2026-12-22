@@ -254,8 +254,45 @@ export const runBacktest = (
       }
     }
 
+    // 2b. Post-strategy negative cash / shares check (with dust clamping) before leverage
+    if (currentState.cashBalance < -ACCOUNTING_EPSILON) {
+      isBankrupt = true
+      bankruptcyDate = dataRow.date
+      bankruptcyReason = 'NEGATIVE_CASH'
+      currentState.ltv = 0
+      if (recordEvents) {
+        monthEvents.push({
+          type: 'INFO',
+          description: `!!! BANKRUPTCY: Negative Cash Balance (${currentState.cashBalance.toFixed(2)}) !!!`,
+        })
+      }
+    } else if (currentState.cashBalance < 0) {
+      currentState.cashBalance = 0
+    }
+
+    if (!isBankrupt) {
+      if (
+        currentState.shares.QQQ < -ACCOUNTING_EPSILON ||
+        currentState.shares.QLD < -ACCOUNTING_EPSILON
+      ) {
+        isBankrupt = true
+        bankruptcyDate = dataRow.date
+        bankruptcyReason = 'NEGATIVE_SHARES'
+        currentState.ltv = 0
+        if (recordEvents) {
+          monthEvents.push({
+            type: 'INFO',
+            description: `!!! BANKRUPTCY: Negative Share Balance (QQQ: ${currentState.shares.QQQ.toFixed(6)}, QLD: ${currentState.shares.QLD.toFixed(6)}) !!!`,
+          })
+        }
+      } else {
+        if (currentState.shares.QQQ < 0) currentState.shares.QQQ = 0
+        if (currentState.shares.QLD < 0) currentState.shares.QLD = 0
+      }
+    }
+
     // 3. Leverage / Pledging Logic (Borrowing on Close, Solvency on Effective Low)
-    if (leverage.enabled) {
+    if (!isBankrupt && leverage.enabled) {
       const currentMonth = parseInt(dataRow.date.substring(5, 7), 10) - 1
 
       // Close prices for borrowing base
@@ -334,44 +371,6 @@ export const runBacktest = (
       }
     }
 
-    // End-of-month negative cash check (with dust clamping)
-    if (!isBankrupt) {
-      if (currentState.cashBalance < -ACCOUNTING_EPSILON) {
-        isBankrupt = true
-        bankruptcyDate = dataRow.date
-        bankruptcyReason = 'NEGATIVE_CASH'
-        if (recordEvents) {
-          monthEvents.push({
-            type: 'INFO',
-            description: `!!! BANKRUPTCY: Negative Cash Balance (${currentState.cashBalance.toFixed(2)}) !!!`,
-          })
-        }
-      } else if (currentState.cashBalance < 0) {
-        currentState.cashBalance = 0
-      }
-    }
-
-    // End-of-month negative shares check (with dust clamping)
-    if (!isBankrupt) {
-      if (
-        currentState.shares.QQQ < -ACCOUNTING_EPSILON ||
-        currentState.shares.QLD < -ACCOUNTING_EPSILON
-      ) {
-        isBankrupt = true
-        bankruptcyDate = dataRow.date
-        bankruptcyReason = 'NEGATIVE_SHARES'
-        if (recordEvents) {
-          monthEvents.push({
-            type: 'INFO',
-            description: `!!! BANKRUPTCY: Negative Share Balance (QQQ: ${currentState.shares.QQQ.toFixed(6)}, QLD: ${currentState.shares.QLD.toFixed(6)}) !!!`,
-          })
-        }
-      } else {
-        if (currentState.shares.QQQ < 0) currentState.shares.QQQ = 0
-        if (currentState.shares.QLD < 0) currentState.shares.QLD = 0
-      }
-    }
-
     // 4. Liquidation or Book Valuation (at Close prices)
     if (isBankrupt) {
       currentState.shares = { QQQ: 0, QLD: 0 }
@@ -415,6 +414,7 @@ export const runBacktest = (
   // Merge terminal equity into the last period cash flow
   investorCashFlows[marketData.length - 1] += finalState.totalValue
 
+  const isFirstMonthBankruptcy = isBankrupt && bankruptcyDate === marketData[0].date
   const cagr = isBankrupt
     ? -100
     : elapsedMonths === 0
@@ -438,8 +438,10 @@ export const runBacktest = (
     irr,
     realFinalBalance: calculateRealValue(finalState.totalValue, inflationRate, years),
     maxRecoveryMonths: calculateMaxRecoveryTime(history),
-    worstYearReturn: Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0),
-    painIndex: calculateUlcerIndex(history),
+    worstYearReturn: isFirstMonthBankruptcy
+      ? -100
+      : Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0),
+    painIndex: isFirstMonthBankruptcy ? 100 : calculateUlcerIndex(history),
     calmarRatio,
     inflationRate,
   }

@@ -27,7 +27,7 @@
 - **Zero initial capital with positive recurring DCA (`initialCapital = 0`, `contributionAmount > 0`)**: Must never produce `NaN` in `CAGR`, `MaxDrawdown`, `Sharpe`, `Beta`, or `IRR`, and must solve a finite real IRR from the actual cashflows. _(Pinned in Task 2 & Task 4)_
 - **Non-January start month with yearly DCA (`contributionIntervalMonths = 12`, `yearlyContributionMonth = 12`, e.g., starting `2000-03`)**: `Smart`/`Flexible` `yearInflow` and `simulationEngine` `investorCashFlows` must both register the contribution in December rather than on `monthIndex % 12 === 0`, and any final-month DCA/withdrawal must merge cleanly with terminal equity at `t = N - 1`. _(Pinned in Task 3 & Task 4)_
 - **Same-month negative-DCA cash dip restored by scheduled rebalance/harvest vs remaining negative at month end**: Must survive when end-of-month cash is `>= -1e-6`, and must trigger bankruptcy when end-of-month cash `< -1e-6` or shares `< -1e-6`. _(Pinned in Task 4)_
-- **Month-0 bankruptcy & leveraged `MATURITY` mode**: Month-0 bankruptcy must report `maxDrawdown = 100`, `calmarRatio = -100`, `cagr = -100`, `irr = -100`, finite `sharpeRatio`; `MATURITY` LTV and `FinancialReportModal` liabilities must both include `debtBalance + accruedInterest`. _(Pinned in Task 4 & Task 5)_
+- **Month-0 bankruptcy & leveraged `MATURITY` mode**: Month-0 bankruptcy must report `maxDrawdown = 100`, `calmarRatio = -100`, `cagr = -100`, `irr = -100`, `painIndex = 100`, `worstYearReturn = -100`, finite `sharpeRatio`; `MATURITY` LTV and `FinancialReportModal` liabilities must both include `debtBalance + accruedInterest`. _(Pinned in Task 4 & Task 5)_
 - **Single-month backtest (`N = 1`) and `leverage.enabled = true` with zero collateral (e.g., 100% QLD with `qldPledgeRatio = 0`)**: `N = 1` must return `CAGR = 0`, `IRR = 0`, `Sharpe = 0` with no `NaN`; zero collateral must prevent borrowing and produce finite metrics. _(Pinned in Task 2, Task 4 & Task 6)_
 
 ---
@@ -268,13 +268,13 @@ git commit -m "fix(strategies): enforce immutability, weight conservation, and c
      - Dual valuation: `ltv` uses `min(low, close)` while `totalValue`, `beta`, and `PERCENT` borrow base use `close`.
      - `calculateRealValue` uses `(finalBalance, inflationRate, years)` — e.g. 10% inflation over 25 snapshots (`24` elapsed months = `2` years) on `$121` yields `$100`.
      - `MATURITY` mode triggers bankruptcy (`bankruptcyReason === 'LTV_EXCEEDED'`) when `debtBalance` alone is below `maxLtv` but `debtBalance + accruedInterest` crosses `maxLtv` _(Review Focus #4)_.
-     - Month-0 bankruptcy (`index = 0` LTV breach) asserts `isBankrupt === true`, `bankruptcyReason === 'LTV_EXCEEDED'`, `maxDrawdown === 100`, `calmarRatio === -100`, `cagr === -100`, `irr === -100`, `sharpeRatio === 0`, and zeroed balance-sheet positions while preserving breaching `ltv` _(Review Focus #4)_.
+     - Month-0 bankruptcy (`index = 0` LTV breach) asserts `isBankrupt === true`, `bankruptcyReason === 'LTV_EXCEEDED'`, `maxDrawdown === 100`, `calmarRatio === -100`, `cagr === -100`, `irr === -100`, `painIndex === 100`, `worstYearReturn === -100`, `sharpeRatio === 0`, and zeroed balance-sheet positions while preserving breaching `ltv` _(Review Focus #4)_.
      - Explicit journal events include negative-DCA `WITHDRAW` entries and small cash interest `< $0.01` accrues accurately.
      - Investor cash-flow IRR includes leverage borrowing withdrawals as positive inflows (`$10,000` flat 100% cash at 0% yield with `$1,000` borrowed at `t = 0` and 0% loan rate over 13 snapshots gives `|IRR| <= 1e-6`) and honors `yearlyContributionMonth` on non-January start _(Review Focus #1 & #2)_.
      - Zero initial capital + positive monthly DCA produces finite `IRR`, `Sharpe`, `MaxDrawdown`, `CAGR` _(Review Focus #1)_.
      - Fast mode (`{ recordEvents: false }`) leaves `events` empty while matching `recordEvents: true` bit-for-bit on all numeric outputs.
 2. In `services/__tests__/cash_bankruptcy.test.ts`:
-   - Add tests pinning: same-month negative DCA that dips cash negative before January `strategyRebalance` restores cash `>= 0` survives (`bankruptcyReason === null`); negative cash remaining `< -1e-6` at month end triggers `bankruptcyReason === 'NEGATIVE_CASH'` and negative shares `< -1e-6` from stock-weighted negative DCA triggers `bankruptcyReason === 'NEGATIVE_SHARES'`, both with `maxDrawdown === 100` and `calmarRatio === -100` _(Review Focus #3)_.
+   - Add tests pinning: same-month negative DCA that dips cash negative before January `strategyRebalance` restores cash `>= 0` survives (`bankruptcyReason === null`); negative cash remaining `< -1e-6` after Phase 2 triggers `bankruptcyReason === 'NEGATIVE_CASH'` and negative shares `< -1e-6` triggers `bankruptcyReason === 'NEGATIVE_SHARES'`, both with `maxDrawdown === 100` and `calmarRatio === -100`; when leverage is enabled alongside negative DCA and January cash or shares turn negative after a prior-month non-zero LTV, assert `bankruptcyReason === 'NEGATIVE_CASH'` / `'NEGATIVE_SHARES'`, no borrowing events (`WITHDRAW` for loan withdrawal / `DEBT_INC`) in that month's journal, and bankruptcy month `ltv === 0` _(Review Focus #3)_.
 
 - [ ] **Step 2: Run targeted engine tests in Docker to verify new tests fail**
 
@@ -292,20 +292,24 @@ Follow Spec §5.3–§5.7 verbatim:
 - Pre-check `isBankrupt`: emit absorbed zero state (`shares: {0,0}, cashBalance: 0, debtBalance: 0, accruedInterest: 0, totalValue: 0, ltv: 0, beta: 0`).
 - Phase 1 (Banking, `index > 0`): accrue full-precision `interestEarned` whenever `interestEarned > 0`; service loan interest across `MONTHLY`, `MATURITY`, `CAPITALIZED`.
 - Phase 2 (Strategy): capture `sharesBeforeStrat`, call `strategyFunc` with cloned state, compute explicit `externalFlow = getExternalStrategyFlow(dataRow.date, index, config)`, record `investorCashFlows[index] -= externalFlow`, log explicit `DEPOSIT` / `WITHDRAW` and trade events when `recordEvents`.
-- Phase 3 (Leverage & Solvency):
-  - Compute `totalAssetsClose` and `effectiveCollateralClose` at `qqqClose`/`qldClose`.
-  - If `leverage.enabled && isWithdrawalTiming && effectiveCollateralClose > 0`, compute `borrowAmount` (`PERCENT` on `Math.max(0, totalAssetsClose)`, `FIXED` with `Math.pow(1 + inflationRate / 100, Math.floor(index / 12))`), add to `debtBalance`, add `+borrowAmount` to `investorCashFlows[index]`, log `WITHDRAW` + `DEBT_INC` when `recordEvents`.
-  - Compute LTV using `getEffectiveLowPrices(dataRow)`: `totalLiability = debtBalance + accruedInterest`, `ltvDenominator = ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow`, `ltv = totalLiability <= 0 ? 0 : ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999`. If `ltv > leverage.maxLtv`, mark LTV bankruptcy.
-  - End-of-month negative cash (`cashBalance < -ACCOUNTING_EPSILON`) or negative shares (`shares.QQQ < -ACCOUNTING_EPSILON || shares.QLD < -ACCOUNTING_EPSILON`) triggers bankruptcy; clamp `[-ACCOUNTING_EPSILON, 0)` dust to `0`.
-  - On bankruptcy trigger: record `bankruptcyDate`, set `bankruptcyReason` (`'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`), log forensic `INFO` event (keeping `'MARGIN CALL / LIQUIDATION'` and `'BANKRUPTCY: Negative Cash Balance'` substrings), retain breaching `ltv`, and liquidate `shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`.
+- Phase 3 (Post-Strategy Cash/Shares Check, Leverage Borrowing & Solvency):
+  - **First (before leverage borrowing and LTV)**: check `cashBalance < -ACCOUNTING_EPSILON` (`'NEGATIVE_CASH'`, logging `'BANKRUPTCY: Negative Cash Balance'`) or `shares.QQQ < -ACCOUNTING_EPSILON || shares.QLD < -ACCOUNTING_EPSILON` (`'NEGATIVE_SHARES'`). If either triggers, explicitly set `currentState.ltv = 0`, skip leverage borrowing and LTV check (no borrow events or borrow cashflow), and liquidate positions to `0`. Otherwise clamp any `[-ACCOUNTING_EPSILON, 0)` dust on `cashBalance`, `shares.QQQ`, `shares.QLD` to `0`.
+  - **Only if `!isBankrupt && leverage.enabled`**:
+    - Compute `totalAssetsClose` and `effectiveCollateralClose` at `qqqClose`/`qldClose`.
+    - If `isWithdrawalTiming && effectiveCollateralClose > 0`, compute `borrowAmount` (`PERCENT` on `Math.max(0, totalAssetsClose)`, `FIXED` with `Math.pow(1 + inflationRate / 100, Math.floor(index / 12))`), add to `debtBalance`, add `+borrowAmount` to `investorCashFlows[index]`, log `WITHDRAW` + `DEBT_INC` when `recordEvents`.
+    - Compute LTV using `getEffectiveLowPrices(dataRow)`: `totalLiability = debtBalance + accruedInterest`, `ltvDenominator = ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow`, `ltv = totalLiability <= 0 ? 0 : ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999`. If `ltv > leverage.maxLtv`, mark `'LTV_EXCEEDED'` bankruptcy (preserving breaching `ltv` on that month and liquidating positions to `0`).
+  - On bankruptcy trigger: record `bankruptcyDate`, set `bankruptcyReason` (`'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`), log forensic `INFO` event (keeping `'MARGIN CALL / LIQUIDATION'` and `'BANKRUPTCY: Negative Cash Balance'` substrings), retain breaching `ltv` for `'LTV_EXCEEDED'` (and `ltv = 0` for `'NEGATIVE_CASH'` / `'NEGATIVE_SHARES'`), and liquidate `shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`.
 - Phase 4 (Book Valuation, when `!isBankrupt`): compute `totalAssetsClose`, `totalValue = Math.max(0, totalAssetsClose - totalLiability)`, `beta = totalValue > 0 ? (qqqValClose * 1 + qldValClose * 2) / totalValue : 0`.
 - Post-loop metrics:
   - `elapsedMonths = Math.max(0, marketData.length - 1)`, `years = elapsedMonths / 12`.
   - Merge terminal equity into last period: `investorCashFlows[marketData.length - 1] += finalState.totalValue`.
+  - `const isFirstMonthBankruptcy = isBankrupt && bankruptcyDate === marketData[0].date`.
   - `cagr = isBankrupt ? -100 : elapsedMonths === 0 ? 0 : calculateCAGR(initialInv, finalState.totalValue, years)`.
   - `irr = isBankrupt ? -100 : elapsedMonths === 0 ? 0 : calculateIRRFromCashFlows(investorCashFlows)`.
   - `mdd = isBankrupt ? 100 : calculateMaxDrawdown(history)`.
   - `calmarRatio = isBankrupt ? -100 : mdd > 0 ? irr / mdd : 0`.
+  - `painIndex = isFirstMonthBankruptcy ? 100 : calculateUlcerIndex(history)`.
+  - `worstYearReturn = isFirstMonthBankruptcy ? -100 : Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0)`.
   - `realFinalBalance = calculateRealValue(finalState.totalValue, config.leverage.inflationRate || 0, years)`.
 
 - [ ] **Step 4: Run targeted tests, full unit test suite, and lint in Docker**
@@ -427,7 +431,7 @@ Expected: FAIL (cannot resolve `../invariants`).
 1. Implement `services/invariants.ts`:
    - Tolerance helper: `isWithinInvariantTol(actual, expected, scale = 1)` checks `Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(scale)) + 1e-9`.
    - **Independent schedule & flow computation** (no import of `isContributionMonth` or `getExternalStrategyFlow` from `services/accounting.ts`): compute calendar month from `date.substring(5, 7)`, contribution schedule, `initialCapital` at `t = 0`, `contributionAmount` on contribution months, pledge-ratio clamping, and effective low prices (`Math.min(low, close)`) directly inside `services/invariants.ts`.
-   - Check all 7 per-run invariant categories (`LENGTH_MISMATCH`, `NON_FINITE`, `NEGATIVE_BALANCE`, `BALANCE_SHEET_IDENTITY`, `NET_WORTH_BRIDGE` including Month-0 `E_0 === Math.max(0, initialCapital - W_0)`, `LTV_SOLVENCY`, `BANKRUPTCY_ABSORPTION` including `bankruptcyReason` consistency) plus `assertBitIdenticalFastMode`.
+   - Check all 7 per-run invariant categories (`LENGTH_MISMATCH`, `NON_FINITE`, `NEGATIVE_BALANCE`, `BALANCE_SHEET_IDENTITY`, `NET_WORTH_BRIDGE` including Month-0 `E_0 === Math.max(0, initialCapital - W_0)`, `LTV_SOLVENCY` asserting bankruptcy month `ltv === 0` for `NEGATIVE_CASH`/`NEGATIVE_SHARES` and `ltv > maxLtv` for `LTV_EXCEEDED`, `BANKRUPTCY_ABSORPTION` including `bankruptcyReason` and Month-0 `painIndex === 100` / `worstYearReturn === -100`) plus `assertBitIdenticalFastMode`.
 2. Implement `services/__tests__/invariants.property.test.ts` using `fast-check`:
    - **All 8 invariants + input immutability + fast-mode bit-identical parity** across arbitrary valid configs (all 5 `StrategyType`, all 3 `interestType`, both `ltvBasis`, positive/zero/negative DCA, monthly/quarterly/yearly intervals, varied `yearlyContributionMonth`, weight sums including `> 100%`, `N = 1` single-month and multi-year horizons) _(Review Focus #5)_.
    - **Low-price stress monotonicity**: lowering `qqqLow`/`qldLow` while holding `Close` fixed never decreases `ltv` on surviving runs and never turns bankruptcy into survival.

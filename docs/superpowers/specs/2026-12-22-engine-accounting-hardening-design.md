@@ -122,10 +122,11 @@ In addition to Approach 2, write a second independent `BigInt` fixed-point refer
 
 ### 5.2 Living-Expense Cash Bankruptcy Semantics (User-Decided)
 
-- Within a single month, all operations in that month settle together (Banking → Strategy including DCA/living-expense withdrawal and any scheduled rebalance/profit harvest → Leverage).
-- **End-of-month solvency check**: After all monthly operations complete, if `cashBalance < -EPSILON` (`EPSILON = 1e-6`) OR `shares.QQQ < -EPSILON` OR `shares.QLD < -EPSILON`, the portfolio is bankrupt (living expenses exhausted cash and would force liquidation of risk assets, or negative DCA attempted to short unowned shares).
-- Intra-month temporary negative cash that is restored to `>= 0` by that same month's scheduled rebalance or profit harvest does **not** trigger bankruptcy.
-- Tiny floating-point dust in `[-EPSILON, 0)` is clamped to `0`.
+- Within Phase 2 (Strategy), all strategy operations in that month settle together (DCA/living-expense withdrawal and any scheduled rebalance/profit harvest).
+- **Post-strategy solvency check (BEFORE Phase 3 leverage borrowing and LTV check)**: Immediately after Phase 2 completes and before Phase 3 begins, if `cashBalance < -EPSILON` (`EPSILON = 1e-6`) → trigger `'NEGATIVE_CASH'` bankruptcy; else if `shares.QQQ < -EPSILON || shares.QLD < -EPSILON` → trigger `'NEGATIVE_SHARES'` bankruptcy.
+- Intra-month temporary negative cash that is restored to `>= 0` by that same month's scheduled rebalance or profit harvest inside Phase 2 does **not** trigger bankruptcy.
+- Tiny floating-point dust in `[-EPSILON, 0)` on `cashBalance`, `shares.QQQ`, and `shares.QLD` is clamped to `0` before Phase 3 begins.
+- When `'NEGATIVE_CASH'` or `'NEGATIVE_SHARES'` bankruptcy triggers, Phase 3 (borrowing and LTV check) is **skipped**: no borrowing occurs, no borrowing events (`WITHDRAW`/`DEBT_INC`) are logged, no borrow inflow is recorded in `investorCashFlows`, and the trigger month's `ltv` is explicitly set to `0` (never carrying over prior month's LTV).
 
 ### 5.3 Input Normalization & Immutability
 
@@ -184,28 +185,28 @@ If `isBankrupt` was already triggered in an earlier month:
    - Because all strategy trades execute at `Close` prices, for every built-in strategy on every month:
      $$\Delta\text{Cash}_{\text{strat}} + \Delta S_{\text{QQQ}} \cdot P_{\text{QQQ,close}} + \Delta S_{\text{QLD}} \cdot P_{\text{QLD,close}} = \text{externalStrategyFlow}$$
 
-#### Phase 3: Leverage Borrowing & Solvency Checks
+#### Phase 3: Post-Strategy Cash/Shares Check, Leverage Borrowing & LTV Solvency
 
-1. **Annual Living-Expense Borrowing** (when `leverage.enabled`):
+1. **Post-Strategy Negative Cash / Negative Shares Check (Before Borrowing & LTV)**:
+   - If `cashBalance < -1e-6` → trigger `'NEGATIVE_CASH'` bankruptcy (log `'BANKRUPTCY: Negative Cash Balance'`), set `ltv = 0`, skip leverage borrowing and LTV check completely (no borrowing events or `investorCashFlows` borrow inflow), and liquidate positions to `0`.
+   - Else if `shares.QQQ < -1e-6 || shares.QLD < -1e-6` → trigger `'NEGATIVE_SHARES'` bankruptcy, set `ltv = 0`, skip leverage borrowing and LTV check completely, and liquidate positions to `0`.
+   - Otherwise clamp any `[-1e-6, 0)` dust on `cashBalance`, `shares.QQQ`, `shares.QLD` to `0` before proceeding to leverage.
+2. **Annual Living-Expense Borrowing** (only when `!isBankrupt && leverage.enabled`):
    - Trigger: `isWithdrawalTiming = index === 0 || currentMonth === 0`.
    - Compute `totalAssetsClose = shares.QQQ * qqqClose + shares.QLD * qldClose + cashBalance` and `effectiveCollateralClose = shares.QQQ * qqqClose * qqqPledgeRatio + shares.QLD * qldClose * qldPledgeRatio + cashBalance * cashPledgeRatio`.
    - If `isWithdrawalTiming && effectiveCollateralClose > 0`:
      - `PERCENT`: `borrowAmount = Math.max(0, totalAssetsClose) * (leverage.withdrawValue / 100)`
      - `FIXED`: `yearsPassed = Math.floor(index / 12)`, `borrowAmount = leverage.withdrawValue * (1 + inflationRate / 100)^yearsPassed`
      - If `borrowAmount > 0`: `debtBalance += borrowAmount`, record `borrowAmount` as positive investor cash inflow (`+borrowAmount`) for IRR, and emit `WITHDRAW` + `DEBT_INC` events when `recordEvents`.
-2. **LTV Solvency Check (Low Prices)**:
+3. **LTV Solvency Check (Low Prices)** (only when `!isBankrupt && leverage.enabled`):
    - Compute `totalAssetsLow` and `effectiveCollateralLow` using `effectiveQqqLow` and `effectiveQldLow`.
    - `totalLiability = debtBalance + accruedInterest`.
    - `ltvDenominator = ltvBasis === 'COLLATERAL' ? effectiveCollateralLow : totalAssetsLow`.
    - `ltv = totalLiability <= 0 ? 0 : ltvDenominator > 0 ? (totalLiability / ltvDenominator) * 100 : 9999`.
-   - If `ltv > leverage.maxLtv` → trigger LTV bankruptcy.
-3. **End-of-Month Negative Cash / Negative Shares Check**:
-   - If `!isBankrupt && cashBalance < -1e-6` → trigger Negative Cash bankruptcy (log `'BANKRUPTCY: Negative Cash Balance'`).
-   - If `!isBankrupt && (shares.QQQ < -1e-6 || shares.QLD < -1e-6)` → trigger Negative Shares bankruptcy.
-   - Clamp any `[-1e-6, 0)` dust on `cashBalance`, `shares.QQQ`, `shares.QLD` to `0`.
+   - If `ltv > leverage.maxLtv` → trigger `'LTV_EXCEEDED'` bankruptcy.
 4. **Bankruptcy Liquidation State & Reason**:
    - Extend `SimulationResult` in `types.ts` with `bankruptcyReason: BankruptcyReason | null` where `export type BankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`.
-   - Upon triggering bankruptcy in month `index`: set `isBankrupt = true`, `bankruptcyDate = dataRow.date`, `bankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, keep the breaching `ltv` on that month's state (so the LTV chart shows the breach spike), and liquidate all balance-sheet positions to `0` (`shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`).
+   - Upon triggering bankruptcy in month `index`: set `isBankrupt = true`, `bankruptcyDate = dataRow.date`, `bankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, retain the breaching `ltv` when `bankruptcyReason === 'LTV_EXCEEDED'` (and set `ltv = 0` when `bankruptcyReason === 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`), and liquidate all balance-sheet positions to `0` (`shares = { QQQ: 0, QLD: 0 }`, `cashBalance = 0`, `debtBalance = 0`, `accruedInterest = 0`, `totalValue = 0`, `beta = 0`).
    - Log the exact pre-liquidation forensic figures in the `INFO` alert event.
 
 #### Phase 4: Book Valuation (Close Prices)
@@ -249,6 +250,10 @@ When `!isBankrupt`:
     - `maxDrawdown = 100`
     - `calmarRatio = -100`
     - finite `sharpeRatio` (`0` when `< 2` valid return observations).
+  - Additionally, for **Month-0 bankruptcy** (`isBankrupt && bankruptcyDate === marketData[0].date`), report:
+    - `painIndex = 100`
+    - `worstYearReturn = -100`
+      (preventing all-zero history from reporting misleading `0` risk metrics).
 - **Fixed / Guarded Metrics**:
   - `calculateRealValue(finalState.totalValue, config.leverage.inflationRate || 0, years)` — fix swapped argument order; guard `years <= 0` and `annualInflation <= -100`.
   - `calculateSharpeRatio`: skip transitions where `prev <= 0` (fixes `0/0 = NaN` after bankruptcy); return `0` when `< 2` valid return observations or `stdDev === 0`.
@@ -290,8 +295,8 @@ Unified numerical tolerance: `tol(scale) = 1e-9 * Math.max(1, Math.abs(scale)) +
    - **Subsequent surviving months (`t >= 1`)**: For every consecutive pair of surviving months `(t-1, t)` where equity is non-clamped (`Assets_Close >= Liabilities`):
      $$E_t - E_{t-1} = \underbrace{S_{\text{QQQ},t-1}\Delta P_{\text{QQQ,close},t} + S_{\text{QLD},t-1}\Delta P_{\text{QLD,close},t}}_{\text{Market P\&L}} + I_{\text{cash},t} - I_{\text{debt},t} + C_t - W_t$$
      Must hold within `tol(scale)` where `scale = Math.max(1, E_{t-1}, E_t, Assets_Close(t), |MarketPnL|, |C_t|, |W_t|)` across all 5 strategies, all 3 interest modes, and both LTV bases.
-5. **LTV Solvency Invariant** (`LTV_SOLVENCY`): Every surviving leveraged month has `ltv(effectiveLow) <= maxLtv + tol(maxLtv)` and `|recomputedLtv - state.ltv| <= tol(recomputedLtv)`; LTV-triggered bankruptcy month has `state.ltv > maxLtv`.
-6. **Bankruptcy Absorption** (`BANKRUPTCY_ABSORPTION`): Once bankrupt at `t*`, `bankruptcyDate === marketData[t*].date`, `bankruptcyReason` is non-null (`'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, and `null` when surviving), `metrics.maxDrawdown === 100`, `metrics.cagr === -100`, `metrics.irr === -100`, `metrics.calmarRatio === -100`, and every month `t > t*` remains liquidated at zero with `ltv === 0`.
+5. **LTV Solvency Invariant** (`LTV_SOLVENCY`): Every surviving leveraged month has `ltv(effectiveLow) <= maxLtv + tol(maxLtv)` and `|recomputedLtv - state.ltv| <= tol(recomputedLtv)`. On the bankruptcy month `t*`: when `bankruptcyReason === 'LTV_EXCEEDED'`, assert `state.ltv > leverage.maxLtv`; when `bankruptcyReason === 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, assert `state.ltv === 0`.
+6. **Bankruptcy Absorption** (`BANKRUPTCY_ABSORPTION`): Once bankrupt at `t*`, `bankruptcyDate === marketData[t*].date`, `bankruptcyReason` is non-null (`'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'`, and `null` when surviving), `metrics.maxDrawdown === 100`, `metrics.cagr === -100`, `metrics.irr === -100`, `metrics.calmarRatio === -100`, if `t* === 0` then `metrics.painIndex === 100` and `metrics.worstYearReturn === -100`, and every month `t > t*` remains liquidated at zero with `ltv === 0`.
 7. **Input Immutability**: Deep snapshot equality of `marketData` and `config` before/after `runBacktest`, and of `state` before/after any strategy function.
 8. **Fast-Mode Parity**: Bit-identical numeric equality between `recordEvents: true` and `recordEvents: false`.
 
