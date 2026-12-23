@@ -1,5 +1,5 @@
 import { getCleanAxisConfig } from '../chartAxis'
-import { RuinSummary, YearlyBalance } from './types'
+import { PlanLimit, RuinSummary, YearlyBalance } from './types'
 
 export const AXIS_TICK_STYLE = { fontSize: 11, fill: '#64748B' }
 
@@ -78,23 +78,31 @@ const UNITS: [number, string][] = [
   [1e3, 'k'],
 ]
 
-/** Short dollar amounts with three significant digits: $950, $17.5M, $6.02B. */
-export const formatShortCurrency = (value: number): string => {
+/** Short dollar amounts: $950, $17.5M, or $18M with two significant digits. */
+export const formatShortCurrency = (value: number, digits = 3): string => {
   // Promote on the rounded value, so 999,999 reads $1M rather than $1000k
-  const rounded = Number(value.toPrecision(3))
+  const rounded = Number(value.toPrecision(digits))
   const unit = UNITS.find(([size]) => rounded >= size)
-  return unit ? `$${Number((rounded / unit[0]).toPrecision(3))}${unit[1]}` : `$${Math.round(value)}`
+  return unit
+    ? `$${Number((rounded / unit[0]).toPrecision(digits))}${unit[1]}`
+    : `$${Math.round(value)}`
 }
 
-/** Never shows a rare event as impossible, or a near-certain one as certain. */
+/** One decimal below 10%, none above. A rare event never reads as impossible, or a likely one as certain. */
 export const formatProbability = (probability: number): string => {
-  if (probability > 0 && probability < 0.001) return '<0.1%'
-  if (probability < 1 && probability > 0.999) return '>99.9%'
-  return `${(probability * 100).toFixed(1)}%`
+  const percent = probability * 100
+  if (percent <= 0) return '0%'
+  if (percent < 0.1) return '<0.1%'
+  if (percent < 9.95) return `${percent.toFixed(1)}%`
+  return percent < 100 && percent > 99 ? '>99%' : `${Math.round(percent)}%`
 }
 
 /** A drop that left something behind never reads as a full 100% loss. */
 export const formatDrawdown = (percent: number): string => {
-  if (percent <= 0) return '0.0%'
-  return `-${(percent < 100 ? Math.min(percent, 99.9) : percent).toFixed(1)}%`
+  if (percent <= 0) return '0%'
+  return `-${percent < 100 ? Math.min(99, Math.round(percent)) : 100}%`
 }
+
+/** Amounts to act on are shown in full: $1,250, $7,500 or 0.35%. */
+export const formatLimit = (measure: PlanLimit['measure'], amount: number): string =>
+  measure === 'YEARLY_LOAN_PERCENT' ? `${amount}%` : `$${amount.toLocaleString('en-US')}`

@@ -9,7 +9,7 @@ const openPanel = async (page: Page) => {
 }
 
 test.describe('Monte Carlo simulation', () => {
-  test('simulates every profile and shows the balance range', async ({ page }) => {
+  test('simulates every profile and finds its limit', async ({ page }) => {
     const panel = await openPanel(page)
     await expect(panel.getByTestId('mc-table')).toHaveCount(0)
 
@@ -17,24 +17,30 @@ test.describe('Monte Carlo simulation', () => {
     const rows = panel.getByTestId('mc-table').locator('tbody tr')
     await expect(rows).toHaveCount(2, { timeout: 20000 })
     await expect(rows.first()).toContainText('Conservative')
-    await expect(rows.first().locator('td').first()).toHaveText('0.0%')
+    await expect(rows.first().locator('td').first()).toHaveText('0%')
 
+    // Every plan gets a limit, and a looser target never lowers it
+    const limit = rows.first().locator('td').last()
+    await expect(limit).toHaveText(/\$[\d,]+\/month/, { timeout: 20000 })
+    const readLimit = async () => Number((await limit.innerText()).replace(/[^\d]/g, ''))
+    const atFivePercent = await readLimit()
+    await panel.getByRole('button', { name: '10%', exact: true }).click()
+    expect(await readLimit()).toBeGreaterThan(atFivePercent)
+    await expect(rows.last().locator('td').last()).toHaveText(/\/month/, { timeout: 20000 })
+
+    // Charts appear only on request
     const chart = panel.getByTestId('mc-chart')
+    await expect(chart).toHaveCount(0)
+    await panel.getByTestId('mc-details').click()
     await expect(chart.locator('.recharts-area')).toHaveCount(2)
     await chart
       .locator('svg.recharts-surface')
       .first()
       .hover({ position: { x: 300, y: 150 } })
-    await expect(chart.locator('.recharts-tooltip-wrapper')).toContainText('Money put in')
-
-    // A new set of markets changes the numbers
-    const before = await rows.first().textContent()
-    await panel.getByRole('button', { name: 'Try another set' }).click()
-    await expect(rows).toHaveCount(2, { timeout: 20000 })
-    expect(await rows.first().textContent()).not.toBe(before)
+    await expect(chart.locator('.recharts-tooltip-wrapper')).toContainText('Total invested')
   })
 
-  test('explains when and why a profile is ruined', async ({ page }) => {
+  test('explains when and why a profile is ruined, and limits its loan', async ({ page }) => {
     await page.goto('/')
     // Turn on borrowing for the first default profile
     await page.evaluate(() => {
@@ -45,18 +51,34 @@ test.describe('Monte Carlo simulation', () => {
     const panel = await openPanel(page)
     await panel.getByTestId('mc-start').click()
 
-    const ruin = panel.getByTestId('mc-ruin')
-    await expect(ruin).toBeVisible({ timeout: 20000 })
-    await expect(ruin).toContainText('Liquidated')
-    await expect(ruin.locator('.recharts-area')).toHaveCount(1)
     const firstRow = panel.getByTestId('mc-table').locator('tbody tr').first()
-    await expect(firstRow.locator('td').first()).toContainText(/Years? \d+/)
-    await expect(firstRow.locator('td').last()).toContainText('Unlucky -')
+    await expect(firstRow.locator('td').last()).toHaveText(/Borrow [\d.]+% of assets\/year/, {
+      timeout: 20000,
+    })
+
+    await panel.getByTestId('mc-details').click()
+    const ruin = panel.getByTestId('mc-ruin')
+    await expect(ruin).toContainText('Liquidation')
+    await expect(ruin.locator('.recharts-area')).toHaveCount(1)
 
     // The other profile does not borrow
     await panel.getByTestId('mc-plan-select').selectOption('1')
     await expect(ruin).toHaveCount(0)
     await expect(panel.getByTestId('mc-ruin-none')).toBeVisible()
+  })
+
+  test('shows one card per profile on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('app_language', 'fr'))
+    await page.goto('/')
+    const panel = page.locator('#monte-carlo')
+    await panel.getByTestId('mc-start').click()
+    const cards = panel.getByTestId('mc-cards').locator('li')
+    await expect(cards).toHaveCount(2, { timeout: 20000 })
+    await expect(panel.getByTestId('mc-table')).toBeHidden()
+    await expect(cards.last()).toContainText('/mois', { timeout: 20000 })
+    const overflow = await panel.evaluate((element) => element.scrollWidth - element.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
   })
 
   test('drops the result when the settings change', async ({ page }) => {
@@ -138,7 +160,7 @@ test.describe('Monte Carlo simulation', () => {
     const panel = await openPanel(page)
     await panel.getByTestId('mc-start').click()
     await expect(panel.getByRole('alert')).toBeVisible({ timeout: 15000 })
-    await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(page.locator('#portfolio-growth-chart')).toBeVisible()
   })
 })

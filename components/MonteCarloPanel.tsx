@@ -1,19 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Play, Shuffle, X } from 'lucide-react'
-import { clsx } from 'clsx'
+import { AlertTriangle, Play, X } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
 import { startMonteCarlo } from '../services/monteCarlo/client'
+import { WithdrawalSource, findPartialWithdrawalSources } from '../services/monteCarlo/limits'
 import {
-  MONTE_CARLO_DEFAULT_SEED,
+  MONTE_CARLO_DEFAULT_RUIN_TARGET,
   MONTE_CARLO_DEFAULT_YEARS,
   MONTE_CARLO_PATHS,
+  MONTE_CARLO_RUIN_TARGETS,
+  MONTE_CARLO_SEED,
   MONTE_CARLO_YEARS,
   MonteCarloPlan,
+  PlanLimit,
   PlanSummary,
 } from '../services/monteCarlo/types'
-import { BalanceRangeChart } from './monteCarlo/BalanceRangeChart'
-import { RuinDetails } from './monteCarlo/RuinDetails'
+import { PlanDetails } from './monteCarlo/PlanDetails'
+import { SegmentedControl } from './monteCarlo/SegmentedControl'
 import { SummaryTable } from './monteCarlo/SummaryTable'
 
 interface MonteCarloPanelProps {
@@ -23,7 +26,13 @@ interface MonteCarloPanelProps {
 type RunState =
   | { status: 'idle' }
   | { status: 'running'; progress: number }
-  | { status: 'done'; summaries: PlanSummary[] }
+  | {
+      status: 'done'
+      summaries: PlanSummary[]
+      partialSources: WithdrawalSource[][]
+      limits: (PlanLimit | null)[] // Filled in one plan at a time
+      isPending: boolean
+    }
   | { status: 'error' }
 
 const IDLE: RunState = { status: 'idle' }
@@ -31,22 +40,19 @@ const IDLE: RunState = { status: 'idle' }
 export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
   const { t } = useTranslation()
   const [years, setYears] = useState<number>(MONTE_CARLO_DEFAULT_YEARS)
-  const [seed, setSeed] = useState(MONTE_CARLO_DEFAULT_SEED)
+  const [target, setTarget] = useState<number>(MONTE_CARLO_DEFAULT_RUIN_TARGET)
   const [run, setRun] = useState<RunState>(IDLE)
-  const [selectedIndex, setSelectedIndex] = useState(0)
   const cancelRef = useRef<() => void>(() => undefined)
 
   // A result only describes the settings it was computed with: any change drops it
   const settingsKey = useMemo(() => JSON.stringify([plans, years]), [plans, years])
   useEffect(() => {
     setRun(IDLE)
-    setSelectedIndex(0)
     return () => cancelRef.current()
   }, [settingsKey])
 
-  const handleStart = (nextSeed: number): void => {
+  const handleStart = (): void => {
     cancelRef.current()
-    setSeed(nextSeed)
     setRun({ status: 'running', progress: 0 })
     trackEvent('monte_carlo_run', { years, planCount: plans.length })
     cancelRef.current = startMonteCarlo(
@@ -59,11 +65,29 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
         })),
         years,
         paths: MONTE_CARLO_PATHS,
-        seed: nextSeed,
+        seed: MONTE_CARLO_SEED,
       },
       {
         onProgress: (progress) => setRun({ status: 'running', progress }),
-        onResult: (summaries) => setRun({ status: 'done', summaries }),
+        onResult: (summaries) =>
+          setRun({
+            status: 'done',
+            summaries,
+            partialSources: plans.map(findPartialWithdrawalSources),
+            limits: [],
+            isPending: true,
+          }),
+        onLimit: (planIndex, limit) =>
+          setRun((current) => {
+            if (current.status !== 'done') return current
+            const limits = [...current.limits]
+            limits[planIndex] = limit
+            return { ...current, limits }
+          }),
+        onDone: () =>
+          setRun((current) =>
+            current.status === 'done' ? { ...current, isPending: false } : current,
+          ),
         onError: (message) => {
           console.error('Monte Carlo simulation failed:', message)
           setRun({ status: 'error' })
@@ -76,10 +100,6 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
     cancelRef.current()
     setRun(IDLE)
   }
-
-  const selected = run.status === 'done' ? run.summaries[selectedIndex] : undefined
-  const secondaryButton =
-    'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs sm:text-sm font-medium shadow-subtle transition-colors duration-150'
 
   return (
     <section
@@ -95,54 +115,47 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
           {t('mc_title')}
         </h3>
         <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed max-w-3xl">
-          {t('mc_subtitle').replace('{paths}', MONTE_CARLO_PATHS.toLocaleString('en-US'))}
+          {t('mc_subtitle')
+            .replace('{paths}', MONTE_CARLO_PATHS.toLocaleString('en-US'))
+            .replace('{years}', String(years))}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div
-          role="group"
-          aria-label={t('mc_years_label')}
-          className="inline-flex bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/70 gap-0.5"
-        >
-          {MONTE_CARLO_YEARS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={years === option}
-              onClick={() => setYears(option)}
-              className={clsx(
-                'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150',
-                years === option
-                  ? 'bg-white text-slate-900 shadow-subtle'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
-            >
-              {t('mc_year_unit').replace('{n}', String(option))}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <SegmentedControl
+          label={t('mc_years_label')}
+          options={MONTE_CARLO_YEARS.map((option) => ({
+            value: option,
+            label: t('mc_year_unit').replace('{n}', String(option)),
+          }))}
+          value={years}
+          onChange={setYears}
+        />
 
-        {run.status === 'running' ? (
-          <button type="button" onClick={handleCancel} className={secondaryButton}>
-            <X className="w-4 h-4" />
-            {t('mc_cancel')}
-          </button>
-        ) : run.status === 'done' ? (
+        {run.status === 'done' ? (
+          <SegmentedControl
+            label={t('mc_target_label')}
+            options={MONTE_CARLO_RUIN_TARGETS.map((option) => ({
+              value: option,
+              label: `${option * 100}%`,
+            }))}
+            value={target}
+            onChange={setTarget}
+          />
+        ) : run.status === 'running' ? (
           <button
             type="button"
-            title={t('mc_reshuffle_hint')}
-            onClick={() => handleStart(seed + 1)}
-            className={secondaryButton}
+            onClick={handleCancel}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs sm:text-sm font-medium shadow-subtle transition-colors duration-150"
           >
-            <Shuffle className="w-4 h-4" />
-            {t('mc_reshuffle')}
+            <X className="w-4 h-4" />
+            {t('mc_cancel')}
           </button>
         ) : (
           <button
             type="button"
             data-testid="mc-start"
-            onClick={() => handleStart(seed)}
+            onClick={handleStart}
             className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors duration-150"
           >
             <Play className="w-4 h-4 fill-current" />
@@ -186,33 +199,18 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
         </p>
       )}
 
-      {run.status === 'done' && selected && (
+      {run.status === 'done' && (
         <>
-          <SummaryTable summaries={run.summaries} />
-          {run.summaries.length > 1 && (
-            <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-700">
-              {t('mc_view_plan')}
-              <select
-                data-testid="mc-plan-select"
-                value={selectedIndex}
-                onChange={(e) => setSelectedIndex(Number(e.target.value))}
-                className="max-w-full h-9 px-3 rounded-xl border border-slate-200/90 bg-white text-slate-900 hover:border-slate-300 text-sm font-medium shadow-subtle transition-colors duration-150"
-              >
-                {run.summaries.map((summary, index) => (
-                  <option key={index} value={index}>
-                    {summary.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <RuinDetails summary={selected} />
-          <div>
-            <h4 className="text-sm font-semibold text-slate-900">{t('mc_chart_title')}</h4>
-            <p className="text-xs text-slate-500 mt-1 mb-3">{t('mc_chart_subtitle')}</p>
-            <BalanceRangeChart summary={selected} />
-          </div>
-          <p className="text-xs text-slate-500 leading-relaxed">{t('mc_note')}</p>
+          <SummaryTable
+            rows={run.summaries.map((summary, index) => ({
+              summary,
+              limit: run.limits[index],
+              partialSources: run.partialSources[index],
+            }))}
+            target={target}
+            isPending={run.isPending}
+          />
+          <PlanDetails summaries={run.summaries} />
         </>
       )}
     </section>

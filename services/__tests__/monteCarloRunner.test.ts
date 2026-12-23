@@ -159,7 +159,13 @@ describe('runMonteCarlo', () => {
 describe('startMonteCarlo', () => {
   const setup = () => {
     const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker
-    const handlers = { onProgress: vi.fn(), onResult: vi.fn(), onError: vi.fn() }
+    const handlers = {
+      onProgress: vi.fn(),
+      onResult: vi.fn(),
+      onLimit: vi.fn(),
+      onDone: vi.fn(),
+      onError: vi.fn(),
+    }
     const request = requestOf([planOf()])
     const cancel = startMonteCarlo(request, handlers, () => worker)
     const send = (data: MonteCarloWorkerMessage): void =>
@@ -167,14 +173,27 @@ describe('startMonteCarlo', () => {
     return { worker, handlers, request, cancel, send }
   }
 
-  it('sends the request, relays progress, and stops the worker after the result', () => {
+  it('sends the request, relays progress, and stops the worker once the limits are in', () => {
     const { worker, handlers, request, send } = setup()
     expect(worker.postMessage).toHaveBeenCalledWith(request)
     send({ type: 'progress', done: 1, total: 4 })
     expect(handlers.onProgress).toHaveBeenCalledWith(0.25)
     send({ type: 'result', summaries: [] })
     expect(handlers.onResult).toHaveBeenCalledWith([])
+    expect(worker.terminate).not.toHaveBeenCalled()
+    send({ type: 'limit', planIndex: 1, limit: null })
+    expect(handlers.onLimit).toHaveBeenCalledWith(1, null)
+    send({ type: 'done' })
+    expect(handlers.onDone).toHaveBeenCalledOnce()
     expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the result when only the limits fail', () => {
+    const { worker, handlers, send } = setup()
+    send({ type: 'result', summaries: [] })
+    worker.onerror?.({ message: 'boom' } as ErrorEvent)
+    expect(handlers.onDone).toHaveBeenCalledOnce()
+    expect(handlers.onError).not.toHaveBeenCalled()
   })
 
   it('stays silent after being cancelled', () => {
@@ -199,7 +218,13 @@ describe('startMonteCarlo', () => {
     const onError = vi.fn()
     startMonteCarlo(
       requestOf([planOf()]),
-      { onProgress: vi.fn(), onResult: vi.fn(), onError },
+      {
+        onProgress: vi.fn(),
+        onResult: vi.fn(),
+        onLimit: vi.fn(),
+        onDone: vi.fn(),
+        onError,
+      },
       () => {
         throw new Error('blocked')
       },

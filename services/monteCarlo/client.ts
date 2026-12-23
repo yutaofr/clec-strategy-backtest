@@ -1,8 +1,12 @@
-import { MonteCarloRequest, MonteCarloWorkerMessage, PlanSummary } from './types'
+import { MonteCarloRequest, MonteCarloWorkerMessage, PlanLimit, PlanSummary } from './types'
 
 export interface MonteCarloHandlers {
   onProgress: (fraction: number) => void
   onResult: (summaries: PlanSummary[]) => void
+  onLimit: (planIndex: number, limit: PlanLimit | null) => void
+  /** After the result: no more limits will come, whether or not all of them could be found */
+  onDone: () => void
+  /** Before the result: there is nothing to show */
   onError: (message: string) => void
 }
 
@@ -15,10 +19,11 @@ const createMonteCarloWorker = (): Worker =>
  */
 export const startMonteCarlo = (
   request: MonteCarloRequest,
-  { onProgress, onResult, onError }: MonteCarloHandlers,
+  { onProgress, onResult, onLimit, onDone, onError }: MonteCarloHandlers,
   createWorker: () => Worker = createMonteCarloWorker,
 ): (() => void) => {
   let active = true
+  let hasResult = false
   let worker: Worker | null = null
 
   const stop = (): void => {
@@ -29,7 +34,8 @@ export const startMonteCarlo = (
   const fail = (message: string): void => {
     if (!active) return
     stop()
-    onError(message)
+    if (hasResult) onDone()
+    else onError(message)
   }
 
   try {
@@ -39,8 +45,13 @@ export const startMonteCarlo = (
       if (data.type === 'progress') {
         onProgress(data.done / data.total)
       } else if (data.type === 'result') {
-        stop()
+        hasResult = true
         onResult(data.summaries)
+      } else if (data.type === 'limit') {
+        onLimit(data.planIndex, data.limit)
+      } else if (data.type === 'done') {
+        stop()
+        onDone()
       } else {
         fail(data.message)
       }

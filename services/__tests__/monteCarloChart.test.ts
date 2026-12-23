@@ -3,6 +3,7 @@ import {
   buildBalanceChart,
   buildRuinChart,
   formatDrawdown,
+  formatLimit,
   formatProbability,
   formatShortCurrency,
 } from '../monteCarlo/chart'
@@ -67,27 +68,37 @@ describe('buildRuinChart', () => {
 
 describe('Monte Carlo number formats', () => {
   it('keeps a near-total drop apart from a total one', () => {
-    expect([0, 82.34, 99.97, 100].map(formatDrawdown)).toEqual([
-      '0.0%',
-      '-82.3%',
-      '-99.9%',
-      '-100.0%',
-    ])
+    expect([0, 82.34, 99.97, 100].map(formatDrawdown)).toEqual(['0%', '-82%', '-99%', '-100%'])
   })
 
   it('shortens currency', () => {
     expect(
-      [0, 950, 999_999, 17_460_000, 602_010_000, 6_020_100_000].map(formatShortCurrency),
+      [0, 950, 999_999, 17_460_000, 602_010_000, 6_020_100_000].map((value) =>
+        formatShortCurrency(value),
+      ),
     ).toEqual(['$0', '$950', '$1M', '$17.5M', '$602M', '$6.02B'])
+    expect([17_460_000, 995_000, 2_540_000].map((v) => formatShortCurrency(v, 2))).toEqual([
+      '$17M',
+      '$1M',
+      '$2.5M',
+    ])
+  })
+
+  it('writes limits in full', () => {
+    expect(formatLimit('MONTHLY_WITHDRAWAL', 1250)).toBe('$1,250')
+    expect(formatLimit('YEARLY_LOAN', 7500)).toBe('$7,500')
+    expect(formatLimit('YEARLY_LOAN_PERCENT', 0.35)).toBe('0.35%')
   })
 
   it('never rounds a possible outcome to impossible or certain', () => {
-    expect([0, 0.0002, 0.223, 0.9998, 1].map(formatProbability)).toEqual([
-      '0.0%',
+    expect([0, 0.0002, 0.0584, 0.0996, 0.223, 0.9998, 1].map(formatProbability)).toEqual([
+      '0%',
       '<0.1%',
-      '22.3%',
-      '>99.9%',
-      '100.0%',
+      '5.8%',
+      '10%',
+      '22%',
+      '>99%',
+      '100%',
     ])
   })
 })

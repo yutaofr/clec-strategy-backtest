@@ -3,7 +3,10 @@ import { AssetConfig, BankruptcyReason, StrategyType } from '../../types'
 export const MONTE_CARLO_PATHS = 5000
 export const MONTE_CARLO_YEARS = [10, 20, 30] as const
 export const MONTE_CARLO_DEFAULT_YEARS = 30
-export const MONTE_CARLO_DEFAULT_SEED = 2026
+/** Fixed, so the same plans always give the same numbers */
+export const MONTE_CARLO_SEED = 2026
+export const MONTE_CARLO_RUIN_TARGETS = [0.01, 0.05, 0.1] as const
+export const MONTE_CARLO_DEFAULT_RUIN_TARGET = 0.05
 export const MONTE_CARLO_MEAN_BLOCK_MONTHS = 12
 
 export interface MonteCarloPlan {
@@ -52,7 +55,18 @@ export interface PlanSummary {
   yearly: YearlyBalance[]
 }
 
+/** The most a plan can take out, or borrow, while its chance of ruin stays within each target. */
+export interface PlanLimit {
+  measure: 'MONTHLY_WITHDRAWAL' | 'YEARLY_LOAN' | 'YEARLY_LOAN_PERCENT'
+  baseRuin: number // 0-1: chance of ruin with nothing taken out or borrowed
+  step: number // Smallest amount tried
+  cap: number // Largest amount tried
+  amounts: number[] // One per MONTE_CARLO_RUIN_TARGETS; 0 when even `step` is too much
+}
+
 export type MonteCarloWorkerMessage =
   | { type: 'progress'; done: number; total: number }
   | { type: 'result'; summaries: PlanSummary[] }
+  | { type: 'limit'; planIndex: number; limit: PlanLimit | null }
+  | { type: 'done' }
   | { type: 'error'; message: string }
