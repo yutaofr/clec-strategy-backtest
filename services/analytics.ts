@@ -35,6 +35,10 @@ export interface AnalyticsEventMap {
     startMonth: string
     endMonth: string
   }
+  monte_carlo_run: {
+    years: number
+    planCount: number
+  }
   language_changed: {
     fromLanguage: string
     toLanguage: string

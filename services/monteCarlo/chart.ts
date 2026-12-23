@@ -1,0 +1,75 @@
+import { YearlyBalance } from './types'
+
+export interface BalanceChartRow {
+  year: number
+  outer: [number, number] // 5th-95th percentile
+  inner: [number, number] // 25th-75th percentile
+  median: number
+  invested: number
+  source: YearlyBalance // Real values, for the tooltip
+}
+
+export interface BalanceChart {
+  rows: BalanceChartRow[]
+  domain: [number, number]
+  ticks: number[]
+  /** Lowest tick stands for zero, because a log axis has no zero */
+  floorIsZero: boolean
+}
+
+const decadeBelow = (value: number): number => Math.pow(10, Math.floor(Math.log10(value)))
+const decadeAbove = (value: number): number => Math.pow(10, Math.ceil(Math.log10(value)))
+
+/** Balances spread over several orders of magnitude, so the chart uses a log axis. */
+export const buildBalanceChart = (yearly: YearlyBalance[]): BalanceChart => {
+  const values = yearly.flatMap((y) => [y.p5, y.p25, y.p50, y.p75, y.p95, y.invested])
+  const positive = values.filter((value) => value >= 1)
+  const floorIsZero = positive.length < values.length
+  const smallest = positive.length > 0 ? Math.min(...positive) : 1
+  const largest = positive.length > 0 ? Math.max(...positive) : 1
+
+  const floor = floorIsZero ? decadeBelow(smallest) / 10 : decadeBelow(smallest)
+  const top = Math.max(decadeAbove(largest), floor * 10)
+
+  const ticks: number[] = []
+  for (let power = Math.round(Math.log10(floor)); power <= Math.round(Math.log10(top)); power++) {
+    ticks.push(Math.pow(10, power))
+  }
+
+  const clamp = (value: number): number => Math.max(floor, value)
+  return {
+    rows: yearly.map((source) => ({
+      year: source.year,
+      outer: [clamp(source.p5), clamp(source.p95)],
+      inner: [clamp(source.p25), clamp(source.p75)],
+      median: clamp(source.p50),
+      invested: clamp(source.invested),
+      source,
+    })),
+    domain: [floor, top],
+    ticks,
+    floorIsZero,
+  }
+}
+
+const UNITS: [number, string][] = [
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+  [1e3, 'k'],
+]
+
+/** Short dollar amounts with three significant digits: $950, $17.5M, $6.02B. */
+export const formatShortCurrency = (value: number): string => {
+  // Promote on the rounded value, so 999,999 reads $1M rather than $1000k
+  const rounded = Number(value.toPrecision(3))
+  const unit = UNITS.find(([size]) => rounded >= size)
+  return unit ? `$${Number((rounded / unit[0]).toPrecision(3))}${unit[1]}` : `$${Math.round(value)}`
+}
+
+/** Never shows a rare event as impossible, or a near-certain one as certain. */
+export const formatProbability = (probability: number): string => {
+  if (probability > 0 && probability < 0.001) return '<0.1%'
+  if (probability < 1 && probability > 0.999) return '>99.9%'
+  return `${(probability * 100).toFixed(1)}%`
+}

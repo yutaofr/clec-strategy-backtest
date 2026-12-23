@@ -118,7 +118,7 @@ import { calculateCAGR } from './financeMath'
 | Add unit test               | services/**tests**/          | Use Vitest, `.test.ts` suffix, helper functions like `createBaseConfig()` |
 | Add E2E test                | e2e/                         | Use Playwright, `.spec.ts` suffix                                         |
 | Update internationalization | services/i18n.tsx            | Register strings for all supported languages                              |
-| Modify simulation logic     | services/simulationEngine.ts | Core monthly iteration loop                                               |
+| Modify simulation logic     | services/simulationEngine.ts | Core monthly iteration loop; mirror changes in monteCarlo/kernel.ts       |
 | Add financial metric        | services/financeMath.ts      | Pure functions for CAGR, IRR, etc.                                        |
 
 ### Numeric Precision
@@ -158,7 +158,8 @@ import { yourFunction } from '../yourModule'
 1. Define function in `services/strategies.ts`
 2. Add to `StrategyType` union in `types.ts`
 3. Export from `strategies.ts`
-4. Add tests in `services/__tests__/strategies.test.ts`
+4. Mirror it in `services/monteCarlo/kernel.ts` (fast twin of the engine) and add it to `monteCarloKernel.test.ts`
+5. Add tests in `services/__tests__/strategies.test.ts`
 
 ### Adding a new component
 
