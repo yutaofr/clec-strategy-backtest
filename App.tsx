@@ -3,9 +3,11 @@ import { Analytics } from '@vercel/analytics/react'
 import { ConfigPanel } from './components/ConfigPanel'
 import { ResultsDashboard } from './components/ResultsDashboard'
 import { FinancialReportModal } from './components/FinancialReportModal'
+import { MonteCarloPanel } from './components/MonteCarloPanel'
 import { MARKET_DATA } from './constants'
 import { runBacktest } from './services/simulationEngine'
 import { getStrategyByType } from './services/strategies'
+import { buildBenchmarkProfiles } from './services/benchmarks'
 import {
   BacktestWindowState,
   filterMarketDataByMonthWindow,
@@ -176,6 +178,14 @@ const MainApp = () => {
     [backtestWindow],
   )
 
+  const monteCarloPlans = useMemo(
+    () =>
+      showBenchmarks && profiles.length > 0
+        ? [...profiles, ...buildBenchmarkProfiles(profiles[0].config)]
+        : profiles,
+    [profiles, showBenchmarks],
+  )
+
   const [reportResult, setReportResult] = useState<SimulationResult | null>(null)
 
   const [isSidebarOpen, setSidebarOpen] = useState(() => {
@@ -298,51 +308,18 @@ const MainApp = () => {
         if (profiles.length > 0 && showBenchmarks) {
           const firstProfile = profiles[0]
           if (!firstProfile) return
-          const baseConfig = firstProfile.config
 
-          const qqqConfig: AssetConfig = {
-            ...baseConfig,
-            qqqWeight: 100,
-            qldWeight: 0,
-            contributionQqqWeight: 100,
-            contributionQldWeight: 0,
-            leverage: {
-              ...baseConfig.leverage,
-              enabled: false,
-            },
-          }
-
-          const qldConfig: AssetConfig = {
-            ...baseConfig,
-            qqqWeight: 0,
-            qldWeight: 100,
-            contributionQqqWeight: 0,
-            contributionQldWeight: 100,
-            leverage: {
-              ...baseConfig.leverage,
-              enabled: false,
-            },
-          }
-
-          newResults.push(
-            runBacktest(
-              selectedMarketData,
-              getStrategyByType('NO_REBALANCE'),
-              qqqConfig,
-              'Benchmark: QQQ',
-              '#64748b',
-            ),
-          )
-
-          newResults.push(
-            runBacktest(
-              selectedMarketData,
-              getStrategyByType('NO_REBALANCE'),
-              qldConfig,
-              'Benchmark: QLD',
-              '#94a3b8',
-            ),
-          )
+          buildBenchmarkProfiles(firstProfile.config).forEach((benchmark) => {
+            newResults.push(
+              runBacktest(
+                selectedMarketData,
+                getStrategyByType(benchmark.strategyType),
+                benchmark.config,
+                benchmark.name,
+                benchmark.color,
+              ),
+            )
+          })
         }
 
         setResults(newResults)
@@ -562,6 +539,7 @@ const MainApp = () => {
                 backtestStartMonth={backtestWindow.startMonth}
                 backtestEndMonth={backtestWindow.endMonth}
               />
+              <MonteCarloPanel plans={monteCarloPlans} />
             </div>
           ) : (
             <div className="max-w-lg mx-auto my-16 sm:my-24 bg-white rounded-2xl border border-slate-200/85 shadow-card p-8 text-center animate-surface-in">
