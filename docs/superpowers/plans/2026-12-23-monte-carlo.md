@@ -33,3 +33,4 @@
 - [x] **4. Worker and client** — `worker.ts`, `client.ts`: `startMonteCarlo(request, handlers, createWorker?): () => void`. Test with a fake worker.
 - [x] **5. Panel** — `chart.ts`, `components/MonteCarloPanel.tsx`, `App.tsx`, `i18n.tsx`; benchmark profiles extracted to `services/benchmarks.ts`. Test: chart helper, dictionary keys, `e2e/monte_carlo.spec.ts`.
 - [x] **6. Verify** — unit tests, lint, format, build, E2E, normal and slowed-CPU timing; open PR.
+- [x] **7. Ruin timing, reasons and bad-luck drawdown** — `PlanSummary.ruin: RuinSummary | null`, `buildRuinChart`, `formatDrawdown`; panel split into `components/monteCarlo/`. Test: `monteCarloRunner.test.ts`, `monteCarloChart.test.ts`, `e2e/monte_carlo.spec.ts`.

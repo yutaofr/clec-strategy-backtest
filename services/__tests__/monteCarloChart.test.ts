@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildBalanceChart, formatProbability, formatShortCurrency } from '../monteCarlo/chart'
+import {
+  buildBalanceChart,
+  buildRuinChart,
+  formatDrawdown,
+  formatProbability,
+  formatShortCurrency,
+} from '../monteCarlo/chart'
 import { YearlyBalance } from '../monteCarlo/types'
 import { dictionaries } from '../i18n'
 
@@ -40,7 +46,35 @@ describe('buildBalanceChart', () => {
   })
 })
 
+describe('buildRuinChart', () => {
+  const chartFor = (cumulativeByYear: number[]) =>
+    buildRuinChart({ count: 1, years: { p25: 1, p50: 1, p75: 1 }, cumulativeByYear, reasons: [] })
+
+  it('covers the highest share without passing 100%', () => {
+    const { rows, domain, ticks } = chartFor([0, 0.25, 0.46])
+    expect(rows[1]).toEqual({ year: 2, ruined: 25 })
+    expect(domain[1]).toBeGreaterThanOrEqual(46)
+    expect(ticks).toContain(domain[1])
+    expect(chartFor([0.5, 1]).domain).toEqual([0, 100])
+  })
+
+  it('has a readable axis when ruin is rare', () => {
+    const { domain, ticks } = chartFor([0, 0.0002])
+    expect(domain[1]).toBeGreaterThan(0.02)
+    expect(ticks.length).toBeGreaterThan(1)
+  })
+})
+
 describe('Monte Carlo number formats', () => {
+  it('keeps a near-total drop apart from a total one', () => {
+    expect([0, 82.34, 99.97, 100].map(formatDrawdown)).toEqual([
+      '0.0%',
+      '-82.3%',
+      '-99.9%',
+      '-100.0%',
+    ])
+  })
+
   it('shortens currency', () => {
     expect(
       [0, 950, 999_999, 17_460_000, 602_010_000, 6_020_100_000].map(formatShortCurrency),

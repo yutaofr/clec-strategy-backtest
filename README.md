@@ -55,7 +55,7 @@
 
 ### 📊 Professional Analytics & Reporting
 
-- **Monte Carlo Simulation**: 5,000 resampled market paths per profile, run in a background worker, showing the chance of ruin or loss and the range of balances.
+- **Monte Carlo Simulation**: 5,000 resampled market paths per profile, run in a background worker, showing the chance of ruin or loss, when and why ruin happens, typical and bad-luck drawdowns, and the range of balances.
 - **In-depth Metrics**: CAGR, IRR, Sharpe Ratio, Ulcer Index (Pain Index), Max Drawdown, and Calmar Ratio.
 - **AI-Readable PDF Reports**: Generate comprehensive PDF summaries with charts and tables optimized for both humans and AI analysis.
 - **Real-time Visualization**: Interactive charts powered by Recharts for equity curves and risk metrics.

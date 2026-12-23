@@ -34,6 +34,31 @@ test.describe('Monte Carlo simulation', () => {
     expect(await rows.first().textContent()).not.toBe(before)
   })
 
+  test('explains when and why a profile is ruined', async ({ page }) => {
+    await page.goto('/')
+    // Turn on borrowing for the first default profile
+    await page.evaluate(() => {
+      const profiles = JSON.parse(localStorage.getItem('app_profiles') ?? '[]')
+      profiles[0].config.leverage.enabled = true
+      localStorage.setItem('app_profiles', JSON.stringify(profiles))
+    })
+    const panel = await openPanel(page)
+    await panel.getByTestId('mc-start').click()
+
+    const ruin = panel.getByTestId('mc-ruin')
+    await expect(ruin).toBeVisible({ timeout: 20000 })
+    await expect(ruin).toContainText('Liquidated')
+    await expect(ruin.locator('.recharts-area')).toHaveCount(1)
+    const firstRow = panel.getByTestId('mc-table').locator('tbody tr').first()
+    await expect(firstRow.locator('td').first()).toContainText(/Years? \d+/)
+    await expect(firstRow.locator('td').last()).toContainText('Unlucky -')
+
+    // The other profile does not borrow
+    await panel.getByTestId('mc-plan-select').selectOption('1')
+    await expect(ruin).toHaveCount(0)
+    await expect(panel.getByTestId('mc-ruin-none')).toBeVisible()
+  })
+
   test('drops the result when the settings change', async ({ page }) => {
     const panel = await openPanel(page)
     await panel.getByTestId('mc-start').click()

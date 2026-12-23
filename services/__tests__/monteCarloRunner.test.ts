@@ -103,6 +103,40 @@ describe('runMonteCarlo', () => {
     expect(summary.maxDrawdown.p5).toBe(100)
   })
 
+  it('says when and why plans are ruined', () => {
+    const borrowing = {
+      leverage: { ...config.leverage, enabled: true, withdrawValue: 8, maxLtv: 60 },
+    }
+    const [borrower, spender, saver] = runMonteCarlo(
+      requestOf([planOf(borrowing), planOf({ contributionAmount: -2000 }), planOf()]),
+      factors,
+    )
+
+    for (const { ruin, ruinProbability } of [borrower, spender]) {
+      if (!ruin) throw new Error('expected ruined paths')
+      const { p25, p50, p75 } = ruin.years
+      expect(p25).toBeGreaterThanOrEqual(1)
+      expect(p50).toBeGreaterThanOrEqual(p25)
+      expect(p75).toBeGreaterThanOrEqual(p50)
+      expect(p75).toBeLessThanOrEqual(10)
+      expect(ruin.count / 500).toBe(ruinProbability)
+      expect(ruin.cumulativeByYear).toHaveLength(10)
+      expect(ruin.cumulativeByYear[9]).toBe(ruinProbability)
+      expect(ruin.cumulativeByYear[p50 - 1] * 500).toBeGreaterThanOrEqual(ruin.count / 2)
+      expect(ruin.reasons.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1, 12)
+    }
+    expect(borrower.ruin?.reasons).toEqual([{ reason: 'LTV_EXCEEDED', share: 1 }])
+    expect(spender.ruin?.reasons).toEqual([{ reason: 'NEGATIVE_SHARES', share: 1 }])
+    expect(saver.ruin).toBeNull()
+  })
+
+  it('places a first-month ruin in year 1', () => {
+    const leverage = { ...config.leverage, enabled: true, withdrawValue: 80, maxLtv: 50 }
+    const [{ ruin }] = runMonteCarlo(requestOf([planOf({ leverage })]), factors)
+    expect(ruin?.years).toEqual({ p25: 1, p50: 1, p75: 1 })
+    expect(ruin?.cumulativeByYear[0]).toBe(1)
+  })
+
   it('reports progress up to the last path', () => {
     const onProgress = vi.fn()
     runMonteCarlo(requestOf([planOf()]), factors, onProgress)

@@ -1,4 +1,7 @@
-import { YearlyBalance } from './types'
+import { getCleanAxisConfig } from '../chartAxis'
+import { RuinSummary, YearlyBalance } from './types'
+
+export const AXIS_TICK_STYLE = { fontSize: 11, fill: '#64748B' }
 
 export interface BalanceChartRow {
   year: number
@@ -52,6 +55,22 @@ export const buildBalanceChart = (yearly: YearlyBalance[]): BalanceChart => {
   }
 }
 
+export interface RuinChart {
+  rows: { year: number; ruined: number }[] // Percent of all paths ruined by the end of the year
+  domain: [number, number]
+  ticks: number[]
+}
+
+export const buildRuinChart = ({ cumulativeByYear }: RuinSummary): RuinChart => {
+  const highest = cumulativeByYear[cumulativeByYear.length - 1] * 100
+  const { maxBound, ticks } = getCleanAxisConfig(0, highest, 4)
+  return {
+    rows: cumulativeByYear.map((share, index) => ({ year: index + 1, ruined: share * 100 })),
+    domain: [0, Math.min(100, maxBound)],
+    ticks: ticks.filter((tick) => tick <= 100),
+  }
+}
+
 const UNITS: [number, string][] = [
   [1e12, 'T'],
   [1e9, 'B'],
@@ -72,4 +91,10 @@ export const formatProbability = (probability: number): string => {
   if (probability > 0 && probability < 0.001) return '<0.1%'
   if (probability < 1 && probability > 0.999) return '>99.9%'
   return `${(probability * 100).toFixed(1)}%`
+}
+
+/** A drop that left something behind never reads as a full 100% loss. */
+export const formatDrawdown = (percent: number): string => {
+  if (percent <= 0) return '0.0%'
+  return `-${(percent < 100 ? Math.min(percent, 99.9) : percent).toFixed(1)}%`
 }
