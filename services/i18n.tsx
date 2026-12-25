@@ -364,6 +364,8 @@ export const dictionaries: Record<Language, Translations> = {
     readyToRunHint: 'Adjust parameters on the left and run comparison to update analytics.',
     riskFirstSubtitle:
       'Stress-testing survival and drawdown resilience. Past returns do not predict future performance.',
+    qldDataSourceNote:
+      'QLD data from March 2000 to June 2006 is a simulated backfill at 2x QQQ. Actual QLD price history is used from July 2006.',
     solvencyTitle: 'Solvency & Survival Check',
     solvencyAllSurvived: 'All tested strategies survived historical stress without liquidation.',
     solvencySurvivedCount: 'Survived',
@@ -739,6 +741,8 @@ export const dictionaries: Record<Language, Translations> = {
       'Ajustez les paramètres puis lancez la comparaison pour actualiser les résultats.',
     riskFirstSubtitle:
       'Tests de survie et de résistance aux drawdowns. Les performances passées ne préjugent pas du futur.',
+    qldDataSourceNote:
+      'De mars 2000 à juin 2006, les données QLD sont simulées à partir de 2x QQQ. L’historique réel du QLD est utilisé à partir de juillet 2006.',
     solvencyTitle: 'Contrôle de Solvabilité & Survie',
     solvencyAllSurvived: 'Toutes les stratégies testées ont survécu sans liquidation.',
     solvencySurvivedCount: 'Survivantes',
@@ -1101,6 +1105,8 @@ export const dictionaries: Record<Language, Translations> = {
     noProfilesHint: '创建一个策略方案即可开始 QQQ 与 QLD 的历史回测分析。',
     readyToRunHint: '完成参数调整后，点击运行对比以刷新全部绩效图表。',
     riskFirstSubtitle: '回测首要用于检验极端行情下的存活率与风控韧性，过往绩效不代表未来表现。',
+    qldDataSourceNote:
+      'QLD 在 2000 年 3 月至 2006 年 6 月的数据为 QQQ 2 倍模拟回填，2006 年 7 月起才采用 QLD 实际历史行情。',
     solvencyTitle: '偿付能力与破产压力检验',
     solvencyAllSurvived: '全部策略通过历史极端行情压力测试，未触发破产清算。',
     solvencySurvivedCount: '存活方案',
@@ -1454,6 +1460,8 @@ export const dictionaries: Record<Language, Translations> = {
     noProfilesHint: '建立一個策略方案即可開始 QQQ 與 QLD 的歷史回測分析。',
     readyToRunHint: '完成參數調整後，點擊執行對比以更新全部績效圖表。',
     riskFirstSubtitle: '回測首要用於檢驗極端行情下的存活率與風控韌性，過往績效不代表未來表現。',
+    qldDataSourceNote:
+      'QLD 在 2000 年 3 月至 2006 年 6 月的資料為 QQQ 2 倍模擬回填，2006 年 7 月起才採用 QLD 實際歷史行情。',
     solvencyTitle: '償付能力與破產壓力檢驗',
     solvencyAllSurvived: '全部策略通過歷史極端行情壓力測試，未觸發破產清算。',
     solvencySurvivedCount: '存活方案',
