@@ -27,6 +27,8 @@ export interface RiskReturnAxis {
   ticks: number[]
 }
 
+const AXIS_HEADROOM = 1.05
+
 export const buildRiskReturnSet = (results: SimulationResult[]): RiskReturnSet => {
   const points: RiskReturnPoint[] = []
   const wipedOut: SimulationResult[] = []
@@ -52,11 +54,11 @@ export const buildRiskReturnSet = (results: SimulationResult[]): RiskReturnSet =
   return { points, wipedOut }
 }
 
-/** Axis with round ticks that always contains zero, and negative values when there are any. */
-export const buildRiskReturnAxis = (values: number[]): RiskReturnAxis => {
-  const max = Math.max(0, ...values)
-  const min = Math.min(0, ...values)
-  const { step } = getCleanAxisConfig(0, Math.max(max - min, 1), 6)
+/** Axis with round ticks and some headroom that always contains zero. */
+export const buildRiskReturnAxis = (values: number[], targetTicks = 6): RiskReturnAxis => {
+  const max = Math.max(0, ...values) * AXIS_HEADROOM
+  const min = Math.min(0, ...values) * AXIS_HEADROOM
+  const { step } = getCleanAxisConfig(0, Math.max(max - min, 1), targetTicks)
   const first = Math.floor(min / step + 1e-9)
   const last = Math.max(first + 1, Math.ceil(max / step - 1e-9))
   const ticks: number[] = []
@@ -64,4 +66,14 @@ export const buildRiskReturnAxis = (values: number[]): RiskReturnAxis => {
     ticks.push(Number((i * step).toFixed(6)))
   }
   return { domain: [ticks[0], ticks[ticks.length - 1]], ticks }
+}
+
+/** The part of return = risk that lies inside both axes, or null when none does. */
+export const getUnitRiskSegment = (
+  xDomain: [number, number],
+  yDomain: [number, number],
+): [number, number] | null => {
+  const start = Math.max(xDomain[0], yDomain[0])
+  const end = Math.min(xDomain[1], yDomain[1])
+  return end > start ? [start, end] : null
 }

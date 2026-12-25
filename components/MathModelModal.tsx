@@ -45,6 +45,11 @@ export const MathModelModal: React.FC<MathModelModalProps> = ({ onClose }) => {
       formula: t('math_dd_formula'),
     },
     {
+      title: t('math_vol'),
+      expl: t('math_vol_expl'),
+      formula: t('math_vol_formula'),
+    },
+    {
       title: t('math_sharpe'),
       expl: t('math_sharpe_expl'),
       formula: t('math_sharpe_formula'),

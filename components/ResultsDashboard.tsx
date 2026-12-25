@@ -41,6 +41,7 @@ import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
+import { RiskReturnCard } from './riskReturn/RiskReturnCard'
 import { SolvencyBanner } from './SolvencyBanner'
 
 type GrowthMode = 'equity' | 'nav'
@@ -788,6 +789,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
               winnerColor={bestCalmar.color}
             />
           </div>
+          <RiskReturnCard results={results} />
         </section>
       </div>
 

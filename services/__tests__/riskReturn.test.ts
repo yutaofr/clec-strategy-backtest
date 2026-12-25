@@ -3,7 +3,8 @@ import { MARKET_DATA } from '../../constants'
 import { AssetConfig } from '../../types'
 import { buildBenchmarkProfiles } from '../benchmarks'
 import { calculateVolatility } from '../financeMath'
-import { buildRiskReturnAxis, buildRiskReturnSet } from '../riskReturn'
+import { buildRiskReturnAxis, buildRiskReturnSet, getUnitRiskSegment } from '../riskReturn'
+import { findOverlaps, findPointsNear, placeLabels, PixelPoint } from '../riskReturnLayout'
 import { runBacktest } from '../simulationEngine'
 import { getStrategyByType } from '../strategies'
 
@@ -93,5 +94,79 @@ describe('buildRiskReturnAxis', () => {
       expect(domain[1]).toBeGreaterThan(domain[0])
       expect(ticks).toContain(0)
     }
+  })
+})
+
+describe('getUnitRiskSegment', () => {
+  it('is clipped to the shorter axis so it never stretches the chart', () => {
+    expect(getUnitRiskSegment([0, 50], [0, 20])).toEqual([0, 20])
+    expect(getUnitRiskSegment([0, 20], [-10, 40])).toEqual([0, 20])
+  })
+
+  it('is missing when every return is negative', () => {
+    expect(getUnitRiskSegment([0, 20], [-10, 0])).toBeNull()
+  })
+})
+
+describe('findPointsNear', () => {
+  const points: PixelPoint[] = [
+    { id: 'a', x: 100, y: 100 },
+    { id: 'b', x: 103, y: 100 },
+    { id: 'c', x: 120, y: 100 },
+  ]
+
+  it('returns every point that overlaps the nearest one', () => {
+    expect(findPointsNear(points, 98, 100, 12).sort()).toEqual(['a', 'b'])
+    expect(findPointsNear(points, 121, 100, 12)).toEqual(['c'])
+  })
+
+  it('groups overlapping points once', () => {
+    expect(findOverlaps(points)).toEqual([{ x: 100, y: 100, ids: ['a', 'b'] }])
+  })
+
+  it('returns nothing outside the hit radius', () => {
+    expect(findPointsNear(points, 100, 150, 12)).toEqual([])
+  })
+})
+
+describe('placeLabels', () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 300 }
+
+  it('keeps labels inside the plot, off each other and off every point', () => {
+    const points = [
+      { id: 'a', x: 390, y: 10, text: 'Aggressive' },
+      { id: 'b', x: 380, y: 30, text: 'Balanced' },
+      { id: 'c', x: 5, y: 295, text: '现金为主' },
+    ]
+    const labels = placeLabels(points, points, bounds)
+    expect(labels).toHaveLength(3)
+    for (const { box } of labels) {
+      expect(box.left).toBeGreaterThanOrEqual(bounds.left)
+      expect(box.right).toBeLessThanOrEqual(bounds.right)
+      expect(box.top).toBeGreaterThanOrEqual(bounds.top)
+      expect(box.bottom).toBeLessThanOrEqual(bounds.bottom)
+      for (const { x, y } of points) {
+        const inside = x > box.left && x < box.right && y > box.top && y < box.bottom
+        expect(inside).toBe(false)
+      }
+    }
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i].box, labels[j].box]
+        const apart =
+          a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+        expect(apart).toBe(true)
+      }
+    }
+  })
+
+  it('drops a label that has no free spot instead of overlapping', () => {
+    const crowd = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      x: 200 + (i % 6) * 4,
+      y: 150 + Math.floor(i / 6) * 4,
+      text: `Configuration ${i}`,
+    }))
+    expect(placeLabels(crowd, crowd, bounds).length).toBeLessThan(crowd.length)
   })
 })
