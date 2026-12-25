@@ -151,6 +151,59 @@ export const calculateMaxDrawdown = (
 }
 
 /**
+ * Month-over-month returns. On the unitNav basis, months that start without positive equity
+ * (not yet funded, or already wiped out) are skipped; the wipeout month itself counts as -100%.
+ */
+const collectMonthlyReturns = (history: PortfolioState[], basis: MetricBasis): number[] => {
+  const returns: number[] = []
+  for (let i = 1; i < history.length; i++) {
+    const prevState = history[i - 1]
+    const prev = getSeriesValue(prevState, basis)
+    const curr = getSeriesValue(history[i], basis)
+    if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev <= 0) continue
+    if (
+      basis === 'unitNav' &&
+      (!Number.isFinite(prevState.totalValue) || prevState.totalValue <= NAV_MIN_EQUITY)
+    ) {
+      continue
+    }
+    const ret = (curr - prev) / prev
+    if (Number.isFinite(ret)) {
+      returns.push(ret)
+    }
+  }
+  return returns
+}
+
+const mean = (values: number[]): number => values.reduce((a, b) => a + b, 0) / values.length
+
+/** Root mean square of `deviations`, scaled from monthly to annual percent. */
+const annualizeDeviation = (deviations: number[]): number => {
+  const variance = deviations.reduce((sum, d) => sum + d * d, 0) / deviations.length
+  const annualized = Math.sqrt(variance) * Math.sqrt(12) * 100
+  return Number.isFinite(annualized) ? annualized : 0
+}
+
+/** Annualized volatility (%) of monthly Unit NAV returns; the σp of the Sharpe Ratio. */
+export const calculateVolatility = (history: PortfolioState[]): number => {
+  const returns = collectMonthlyReturns(history, 'unitNav')
+  if (returns.length < 2) return 0
+  const average = mean(returns)
+  return annualizeDeviation(returns.map((r) => r - average))
+}
+
+/**
+ * Annualized downside volatility (%): only months below the average return count as deviations,
+ * but the sum is divided by all months, so it is about volatility / √2 for symmetric returns.
+ */
+export const calculateDownsideVolatility = (history: PortfolioState[]): number => {
+  const returns = collectMonthlyReturns(history, 'unitNav')
+  if (returns.length < 2) return 0
+  const average = mean(returns)
+  return annualizeDeviation(returns.map((r) => Math.min(0, r - average)))
+}
+
+/**
  * Calculates annualized Sharpe Ratio from unitNav (default) or totalValue.
  * Guards near-zero monthly volatility using SHARPE_MIN_STD_DEV.
  */
@@ -159,36 +212,10 @@ export const calculateSharpeRatio = (
   annualRiskFreeRate: number = 0,
   basis: MetricBasis = 'unitNav',
 ): number => {
-  if (history.length < 2) return 0
-
-  const returns: number[] = []
-  for (let i = 1; i < history.length; i++) {
-    const prevState = history[i - 1]
-    const prev = getSeriesValue(prevState, basis)
-    const curr = getSeriesValue(history[i], basis)
-    if (basis === 'unitNav') {
-      if (
-        !Number.isFinite(prevState.totalValue) ||
-        prevState.totalValue <= NAV_MIN_EQUITY ||
-        !Number.isFinite(prev) ||
-        prev <= 0 ||
-        !Number.isFinite(curr)
-      ) {
-        continue
-      }
-    } else {
-      if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev <= 0) continue
-    }
-    const ret = (curr - prev) / prev
-    if (Number.isFinite(ret)) {
-      returns.push(ret)
-    }
-  }
-
+  const returns = collectMonthlyReturns(history, basis)
   if (returns.length < 2) return 0
 
-  // Calculate average monthly return
-  const avgMonthlyReturn = returns.reduce((a, b) => a + b, 0) / returns.length
+  const avgMonthlyReturn = mean(returns)
 
   // Calculate standard deviation of monthly returns
   const variance =
