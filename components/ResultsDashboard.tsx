@@ -372,6 +372,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             )}
           </div>
           <p className="text-sm text-slate-600 mt-1 leading-relaxed">{t('riskFirstSubtitle')}</p>
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('qldDataSourceNote')}</p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
