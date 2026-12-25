@@ -3,6 +3,8 @@ import {
   calculateCAGR,
   calculateMaxDrawdown,
   calculateSharpeRatio,
+  calculateVolatility,
+  calculateDownsideVolatility,
   calculateIRR,
   calculateIRRFromCashFlows,
   calculateAnnualReturns,
@@ -556,5 +558,64 @@ describe('financeMath', () => {
       ]
       expect(computeDrawdownSeries(hist)).toEqual([0, 0, expect.closeTo(-20, 10)])
     })
+  })
+})
+
+describe('annualized volatility', () => {
+  // Monthly returns +10%, -10%, +10%, -10%: mean 0, every deviation 10%
+  const alternating = [1, 1.1, 0.99, 1.089, 0.9801].map((unitNav) => makeState({ unitNav }))
+
+  it('scales the monthly standard deviation to one year', () => {
+    expect(calculateVolatility(alternating)).toBeCloseTo(10 * Math.sqrt(12), 10)
+  })
+
+  it('counts only below-average months as downside, over all months', () => {
+    expect(calculateDownsideVolatility(alternating)).toBeCloseTo(
+      (10 * Math.sqrt(12)) / Math.SQRT2,
+      10,
+    )
+  })
+
+  it('separates rare crashes from rare jumps with the same volatility', () => {
+    const toHistory = (returns: number[]) => {
+      let nav = 1
+      return [
+        makeState({ unitNav: nav }),
+        ...returns.map((r) => makeState({ unitNav: (nav *= 1 + r) })),
+      ]
+    }
+    const crash = toHistory([0.02, 0.02, 0.02, -0.2])
+    const jump = toHistory([-0.02, -0.02, -0.02, 0.2])
+
+    expect(calculateVolatility(crash)).toBeCloseTo(calculateVolatility(jump), 10)
+    expect(calculateDownsideVolatility(crash)).toBeGreaterThan(calculateDownsideVolatility(jump))
+  })
+
+  it('is the volatility behind the Sharpe Ratio', () => {
+    const history = [1, 1.05, 1.02, 1.1, 1.08].map((unitNav) => makeState({ unitNav }))
+    const returns = [0.05, 1.02 / 1.05 - 1, 1.1 / 1.02 - 1, 1.08 / 1.1 - 1]
+    const annualReturn = (returns.reduce((a, b) => a + b, 0) / returns.length) * 1200
+
+    expect(annualReturn / calculateVolatility(history)).toBeCloseTo(
+      calculateSharpeRatio(history),
+      10,
+    )
+  })
+
+  it('ignores deposits and months before the first deposit', () => {
+    const funded = [
+      makeState({ totalValue: 0, unitNav: 1 }),
+      makeState({ totalValue: 100, unitNav: 1 }),
+      makeState({ totalValue: 500, unitNav: 1 }),
+      makeState({ totalValue: 900, unitNav: 1 }),
+    ]
+    expect(calculateVolatility(funded)).toBe(0)
+    expect(calculateDownsideVolatility(funded)).toBe(0)
+  })
+
+  it('returns 0 when there are too few months', () => {
+    expect(calculateVolatility([])).toBe(0)
+    expect(calculateVolatility(alternating.slice(0, 2))).toBe(0)
+    expect(calculateDownsideVolatility(alternating.slice(0, 2))).toBe(0)
   })
 })
