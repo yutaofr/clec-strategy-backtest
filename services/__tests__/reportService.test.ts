@@ -191,6 +191,28 @@ describe('reportService', () => {
       expect(warnings[0]).toContain('Equity wiped out (Unit NAV = 0)')
     })
 
+    it('says when the money ran out for a benchmark, without calling it bankrupt', async () => {
+      const spent = {
+        ...survivor,
+        strategyName: 'Benchmark: QQQ',
+        history: [month('2020-01-01', 1), month('2020-02-01', 0)],
+        navHistory: [month('2020-01-01', 1), month('2020-02-01', 1.1)],
+        depletedDate: '2020-02-01',
+      }
+      const { table, aiData } = await render([survivor, spent])
+
+      expect((table.body as string[][])[1][1]).toBe('Money ran out 2020-02')
+      expect(
+        aiData.map((item: { bankrupt: boolean; depletedDate: string | null }) => [
+          item.bankrupt,
+          item.depletedDate,
+        ]),
+      ).toEqual([
+        [false, null],
+        [false, '2020-02-01'],
+      ])
+    })
+
     it('adds leverage guidance only when a strategy is leveraged', async () => {
       const isGuidance = (line: string) =>
         ['Leverage', 'IRR', 'Final Balance', 'LTV'].every((word) => line.includes(word))

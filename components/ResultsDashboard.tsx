@@ -34,9 +34,11 @@ import {
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
+import { getNavHistory } from '../services/navHistory'
 import { getUnitNavRankable } from '../services/solvencyBanner'
 import { formatUnitNavTick, getCleanAxisConfig } from '../services/chartAxis'
 import { calculateAnnualReturns, computeDrawdownSeries } from '../services/financeMath'
+import { BenchmarkDepletionNote } from './BenchmarkDepletionNote'
 import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartTooltip } from './ChartTooltip'
@@ -169,7 +171,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   )
 
   const dataMaxNav = results.reduce(
-    (max, res) => Math.max(max, ...res.history.map((h) => h.unitNav)),
+    (max, res) => Math.max(max, ...getNavHistory(res).map((h) => h.unitNav)),
     0,
   )
 
@@ -190,8 +192,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     return results[0].history.map((_, idx) => {
       const row: Record<string, string | number> = { date: results[0].history[idx].date }
       results.forEach((res) => {
-        const state = res.history[idx]
-        row[res.strategyName] = (growthMode === 'nav' ? state?.unitNav : state?.totalValue) ?? 0
+        row[res.strategyName] =
+          (growthMode === 'nav'
+            ? getNavHistory(res)[idx]?.unitNav
+            : res.history[idx]?.totalValue) ?? 0
       })
       row['_yAnchor'] = growthConfig.maxBound
       return row
@@ -224,7 +228,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   const annualReturnsData = useMemo(() => {
     const yearMap: Record<string, Record<string, number | string>> = {}
     chartResults.forEach((res) => {
-      calculateAnnualReturns(res.history).forEach(({ year, return: annualReturn }) => {
+      calculateAnnualReturns(getNavHistory(res)).forEach(({ year, return: annualReturn }) => {
         if (!yearMap[year]) yearMap[year] = { year }
         yearMap[year][res.strategyName] = annualReturn
       })
@@ -238,7 +242,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       date: h.date,
     }))
     results.forEach((res) => {
-      computeDrawdownSeries(res.history).forEach((drawdown, idx) => {
+      computeDrawdownSeries(getNavHistory(res)).forEach((drawdown, idx) => {
         data[idx][res.strategyName] = drawdown
       })
     })
@@ -247,7 +251,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
   const drawdownTicks = useMemo(() => {
     const deepest = results.reduce(
-      (min, res) => Math.min(min, ...computeDrawdownSeries(res.history)),
+      (min, res) => Math.min(min, ...computeDrawdownSeries(getNavHistory(res))),
       0,
     )
     return getCleanAxisConfig(0, Math.abs(deepest))
@@ -403,7 +407,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       </div>
 
       {/* #1 Priority: Solvency & Bankruptcy Survival Verdict */}
-      <SolvencyBanner results={results} />
+      <div>
+        <SolvencyBanner results={results} />
+        <BenchmarkDepletionNote results={results} />
+      </div>
 
       {/* #2 Priority: Risk & Drawdown Resilience Metrics */}
       <section>

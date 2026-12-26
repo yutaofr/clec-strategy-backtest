@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { MARKET_DATA } from '../../constants'
 import { AssetConfig } from '../../types'
-import { buildBenchmarkProfiles } from '../benchmarks'
+import { buildBenchmarkProfile } from '../benchmarks'
 import { calculateVolatility } from '../financeMath'
 import { buildRiskReturnAxis, buildRiskReturnSet, getUnitRiskSegment } from '../riskReturn'
 import { findOverlaps, findPointsNear, placeLabels, PixelPoint } from '../riskReturnLayout'
@@ -37,14 +37,15 @@ const run = (name: string, planConfig: AssetConfig) =>
   runBacktest(MARKET_DATA, getStrategyByType('NO_REBALANCE'), planConfig, name, '#2563eb')
 
 describe('buildRiskReturnSet', () => {
-  const benchmarks = buildBenchmarkProfiles(config).map((b) => run(b.name, b.config))
+  const { name, config: benchmarkConfig } = buildBenchmarkProfile(config)
+  const benchmark = run(name, benchmarkConfig)
 
   it('gives every surviving configuration one point with the metrics shown elsewhere', () => {
     const plan = run('Plan', config)
-    const { points, wipedOut } = buildRiskReturnSet([plan, ...benchmarks])
+    const { points, wipedOut } = buildRiskReturnSet([plan, benchmark])
 
     expect(wipedOut).toEqual([])
-    expect(points.map((p) => p.isBenchmark)).toEqual([false, true, true])
+    expect(points.map((p) => p.isBenchmark)).toEqual([false, true])
     expect(points[0].returns).toEqual({ twr: plan.metrics.cagr, irr: plan.metrics.irr })
     expect(points[0].risks.volatility).toBe(calculateVolatility(plan.history))
     for (const { risks } of points) {
@@ -54,7 +55,14 @@ describe('buildRiskReturnSet', () => {
   })
 
   it('places leveraged QLD at about twice the volatility of QQQ', () => {
-    const { points } = buildRiskReturnSet(benchmarks)
+    const qld = run('QLD', {
+      ...benchmarkConfig,
+      qqqWeight: 0,
+      qldWeight: 100,
+      contributionQqqWeight: 0,
+      contributionQldWeight: 100,
+    })
+    const { points } = buildRiskReturnSet([benchmark, qld])
     const ratio = points[1].risks.volatility / points[0].risks.volatility
     expect(ratio).toBeGreaterThan(1.8)
     expect(ratio).toBeLessThan(2.2)
@@ -67,8 +75,8 @@ describe('buildRiskReturnSet', () => {
     })
     expect(ruined.isBankrupt).toBe(true)
 
-    const { points, wipedOut } = buildRiskReturnSet([ruined, ...benchmarks])
-    expect(points).toHaveLength(2)
+    const { points, wipedOut } = buildRiskReturnSet([ruined, benchmark])
+    expect(points).toHaveLength(1)
     expect(wipedOut.map((r) => r.strategyName)).toEqual(['Ruined'])
   })
 })

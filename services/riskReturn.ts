@@ -1,6 +1,7 @@
 import { SimulationResult } from '../types'
 import { getCleanAxisConfig } from './chartAxis'
 import { calculateDownsideVolatility, calculateVolatility } from './financeMath'
+import { getNavHistory } from './navHistory'
 import { hasSurvivingNavWipeout } from './solvencyBanner'
 
 export type ReturnMetric = 'twr' | 'irr'
@@ -45,8 +46,8 @@ export const buildRiskReturnSet = (results: SimulationResult[]): RiskReturnSet =
       isBenchmark: result.strategyName.toLowerCase().includes('benchmark'),
       returns: { twr: result.metrics.cagr, irr: result.metrics.irr },
       risks: {
-        volatility: calculateVolatility(result.history),
-        downside: calculateDownsideVolatility(result.history),
+        volatility: calculateVolatility(getNavHistory(result)),
+        downside: calculateDownsideVolatility(getNavHistory(result)),
       },
     })
   })
