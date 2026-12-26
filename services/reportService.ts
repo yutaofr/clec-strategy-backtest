@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable'
 import html2canvas from 'html2canvas'
 import { SimulationResult } from '../types'
 import { zpixFont } from './fontData'
+import { toMonthKey } from './marketDataWindow'
 import { getNavWipeoutDate, hasSurvivingNavWipeout } from './solvencyBanner'
 
 type ReportMetricBasis = 'TWR_UNIT_NAV' | 'MWR_CASH_FLOW' | 'ACCOUNT_EQUITY'
@@ -14,6 +15,7 @@ interface AIDataItem {
   bankrupt: boolean
   navWipeout: boolean
   navWipeoutDate: string | null
+  depletedDate: string | null
   metrics: {
     finalBalance: number
     cagr: number
@@ -49,6 +51,7 @@ const NAV_WIPEOUT_STATUS = 'Equity wiped out (Unit NAV = 0)'
 
 const getStatusLabel = (result: SimulationResult): string => {
   if (result.isBankrupt) return 'Bankrupt'
+  if (result.depletedDate) return `Money ran out ${toMonthKey(result.depletedDate)}`
   return hasSurvivingNavWipeout(result) ? NAV_WIPEOUT_STATUS : 'Survived'
 }
 
@@ -322,6 +325,7 @@ export const generateProfessionalReport = async (
         bankrupt: r.isBankrupt,
         navWipeout: hasSurvivingNavWipeout(r),
         navWipeoutDate: getNavWipeoutDate(r),
+        depletedDate: r.depletedDate ?? null,
         metrics: {
           finalBalance: r.metrics.finalBalance,
           cagr: r.metrics.cagr,
