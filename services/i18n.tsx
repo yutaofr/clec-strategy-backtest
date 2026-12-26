@@ -404,6 +404,11 @@ export const dictionaries: Record<Language, Translations> = {
     solvencyWipeoutSubNotice:
       'These strategies were not liquidated, but their equity was wiped out. The current balance does not mean the original investment recovered:',
     statusNavWipedOut: 'Equity wiped out (Unit NAV = 0)',
+    statusDepleted: 'Used up {month}',
+    depletionIntro: 'Same withdrawals as {plan}, but all in one fund:',
+    depletionItem: 'All in {asset}: used up in {month}',
+    depletionNote:
+      'Benchmark return and risk below follow the price of QQQ and QLD, not the withdrawals.',
     leverageTwrCardHint: 'Amplified by pledge leverage. Also check IRR, final balance and LTV.',
     leverageTwrTableHint:
       'Pledge leverage amplifies CAGR (TWR), Sharpe and Calmar. Read them together with IRR, final balance and LTV.',
@@ -782,6 +787,11 @@ export const dictionaries: Record<Language, Translations> = {
     solvencyWipeoutSubNotice:
       'Ces stratégies n’ont pas été liquidées, mais leurs fonds propres ont été épuisés. Le solde actuel ne signifie pas que l’investissement initial a été récupéré :',
     statusNavWipedOut: 'Fonds propres épuisés (VL = 0)',
+    statusDepleted: 'Épuisé {month}',
+    depletionIntro: 'Avec les mêmes retraits que {plan}, mais tout sur un seul fonds :',
+    depletionItem: 'Tout en {asset} : capital épuisé en {month}',
+    depletionNote:
+      'Le rendement et le risque des benchmarks ci-dessous suivent le cours de QQQ et QLD, sans tenir compte des retraits.',
     leverageTwrCardHint:
       'Amplifié par le levier du nantissement. Voir aussi le TRI, le solde final et le LTV.',
     leverageTwrTableHint:
@@ -1141,6 +1151,10 @@ export const dictionaries: Record<Language, Translations> = {
       '没有策略被清算，但以下策略的原有投资曾经全部亏光，单位净值已归零。当前余额不代表原有投资已恢复。',
     solvencyWipeoutSubNotice: '以下策略未被清算，但曾经穿仓。当前余额不代表原有投资已恢复：',
     statusNavWipedOut: '曾穿仓（单位净值已归零）',
+    statusDepleted: '{month} 取完',
+    depletionIntro: '和 {plan} 一样取款，如果只买一只基金：',
+    depletionItem: '全买 {asset}：{month}取完',
+    depletionNote: '下面基准的收益和风险按 QQQ、QLD 本身的涨跌计算，不受取款影响。',
     leverageTwrCardHint: '受质押杠杆放大，请同时查看 IRR、期末余额和 LTV。',
     leverageTwrTableHint:
       '质押杠杆会放大年化 (TWR)、夏普比率和卡玛比率，请结合 IRR、期末余额和 LTV 一起看。',
@@ -1496,6 +1510,10 @@ export const dictionaries: Record<Language, Translations> = {
       '沒有策略被清算，但以下策略的原有投資曾經全部虧光，單位淨值已歸零。目前餘額不代表原有投資已恢復。',
     solvencyWipeoutSubNotice: '以下策略未被清算，但曾經穿倉。目前餘額不代表原有投資已恢復：',
     statusNavWipedOut: '曾穿倉（單位淨值已歸零）',
+    statusDepleted: '{month} 提完',
+    depletionIntro: '和 {plan} 一樣提款，如果只買一檔基金：',
+    depletionItem: '全買 {asset}：{month}提完',
+    depletionNote: '下面基準的收益和風險依 QQQ、QLD 本身的漲跌計算，不受提款影響。',
     leverageTwrCardHint: '受質押槓桿放大，請同時查看 IRR、期末餘額和 LTV。',
     leverageTwrTableHint:
       '質押槓桿會放大年化 (TWR)、夏普比率和卡瑪比率，請結合 IRR、期末餘額和 LTV 一起看。',

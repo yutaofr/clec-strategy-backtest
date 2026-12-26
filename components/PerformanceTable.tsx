@@ -6,9 +6,11 @@ import {
   ChevronDown,
   ChevronUp,
   HelpCircle,
+  Info,
   ShieldCheck,
 } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
+import { toMonthKey } from '../services/marketDataWindow'
 import { getNavWipeoutDate, hasSurvivingNavWipeout } from '../services/solvencyBanner'
 
 type SortKey = keyof SimulationResult['metrics'] | 'strategyName' | 'isBankrupt'
@@ -21,8 +23,9 @@ const LEVERAGE_SENSITIVE_COLUMNS: ReadonlySet<SortKey> = new Set([
 ])
 
 const getStatusRank = (result: SimulationResult): number => {
-  if (result.isBankrupt) return 2
-  return hasSurvivingNavWipeout(result) ? 1 : 0
+  if (result.isBankrupt) return 3
+  if (hasSurvivingNavWipeout(result)) return 2
+  return result.depletedDate ? 1 : 0
 }
 
 interface PerformanceTableProps {
@@ -222,6 +225,13 @@ export const PerformanceTable: React.FC<PerformanceTableProps> = ({ results, onO
                       >
                         <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{t('statusNavWipedOut')}</span>
+                      </span>
+                    ) : res.depletedDate ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 bg-slate-200/70 px-2 py-0.5 rounded-md">
+                        <Info className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>
+                          {t('statusDepleted').replace('{month}', toMonthKey(res.depletedDate))}
+                        </span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
