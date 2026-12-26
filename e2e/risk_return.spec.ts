@@ -18,7 +18,7 @@ test.describe('Return vs risk chart', () => {
     expect(rowCount).toBeGreaterThan(1)
     const benchmarks = chart.getByTestId('rr-benchmark')
     const configs = chart.getByTestId('rr-config')
-    await expect(benchmarks).toHaveCount(2)
+    await expect(benchmarks).toHaveCount(1)
     expect((await configs.count()) + (await benchmarks.count())).toBe(rowCount)
 
     await expect(chart.getByTestId('rr-y-title')).toHaveText('TTWROR (annualized)')

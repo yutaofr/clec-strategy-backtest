@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MARKET_DATA } from '../../constants'
 import { AssetConfig, SimulationResult } from '../../types'
-import { runBenchmarkBacktests } from '../benchmarks'
+import { buildBenchmarkProfile, runBenchmarkBacktest } from '../benchmarks'
 import { calculateVolatility } from '../financeMath'
 import { filterMarketDataByMonthWindow } from '../marketDataWindow'
 import { buildRiskReturnSet } from '../riskReturn'
@@ -35,21 +35,35 @@ const createConfig = (contributionAmount: number): AssetConfig => ({
   },
 })
 
-const run = (contributionAmount: number): SimulationResult[] =>
-  runBenchmarkBacktests(marketData, createConfig(contributionAmount))
+const run = (contributionAmount: number): SimulationResult =>
+  runBenchmarkBacktest(marketData, createConfig(contributionAmount))
 
-describe('runBenchmarkBacktests', () => {
-  const [qqq, qld] = run(-2000)
-  const [heldQqq, heldQld] = run(0)
+describe('buildBenchmarkProfile', () => {
+  it('holds nothing but QQQ, unleveraged, with the money moves of the plan', () => {
+    const { name, config } = buildBenchmarkProfile(createConfig(-2000))
+    expect(name).toBe('Benchmark: QQQ')
+    expect(config).toMatchObject({
+      initialCapital: 1000000,
+      contributionAmount: -2000,
+      qqqWeight: 100,
+      qldWeight: 0,
+      contributionQqqWeight: 100,
+      contributionQldWeight: 0,
+      leverage: { enabled: false },
+    })
+  })
+})
+
+describe('runBenchmarkBacktest', () => {
+  const qqq = run(-2000)
+  const heldQqq = run(0)
 
   it('reports when withdrawals used up a benchmark instead of calling it bankrupt', () => {
-    expect([qqq.depletedDate, qld.depletedDate]).toEqual(['2023-03-01', '2004-04-01'])
-    for (const result of [qqq, qld]) {
-      expect(result.isBankrupt).toBe(false)
-      expect(result.bankruptcyDate).toBeNull()
-      expect(result.bankruptcyReason).toBeNull()
-      expect(getNavWipeoutDate(result)).toBeNull()
-    }
+    expect(qqq.depletedDate).toBe('2023-03-01')
+    expect(qqq.isBankrupt).toBe(false)
+    expect(qqq.bankruptcyDate).toBeNull()
+    expect(qqq.bankruptcyReason).toBeNull()
+    expect(getNavWipeoutDate(qqq)).toBeNull()
   })
 
   it('measures return and risk on the asset itself, as if nothing had been withdrawn', () => {
@@ -60,21 +74,16 @@ describe('runBenchmarkBacktests', () => {
       (Math.pow(last.qqqClose / first.qqqClose, 1 / years) - 1) * 100,
       8,
     )
-    for (const [spent, held] of [
-      [qqq, heldQqq],
-      [qld, heldQld],
-    ]) {
-      for (const key of [
-        'cagr',
-        'maxDrawdown',
-        'sharpeRatio',
-        'calmarRatio',
-        'painIndex',
-        'worstYearReturn',
-        'maxRecoveryMonths',
-      ] as const) {
-        expect(spent.metrics[key], key).toBeCloseTo(held.metrics[key], 8)
-      }
+    for (const key of [
+      'cagr',
+      'maxDrawdown',
+      'sharpeRatio',
+      'calmarRatio',
+      'painIndex',
+      'worstYearReturn',
+      'maxRecoveryMonths',
+    ] as const) {
+      expect(qqq.metrics[key], key).toBeCloseTo(heldQqq.metrics[key], 8)
     }
   })
 
@@ -114,9 +123,9 @@ describe('runBenchmarkBacktests', () => {
   })
 
   it('plots a used-up benchmark on the risk and return chart', () => {
-    const { points, wipedOut } = buildRiskReturnSet([qqq, qld])
+    const { points, wipedOut } = buildRiskReturnSet([qqq])
     expect(wipedOut).toEqual([])
-    expect(points.map((p) => p.returns.twr)).toEqual([qqq.metrics.cagr, qld.metrics.cagr])
+    expect(points.map((p) => p.returns.twr)).toEqual([qqq.metrics.cagr])
     expect(points[0].risks.volatility).toBeCloseTo(calculateVolatility(heldQqq.history), 8)
   })
 })

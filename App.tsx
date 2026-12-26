@@ -7,7 +7,7 @@ import { MonteCarloPanel } from './components/MonteCarloPanel'
 import { MARKET_DATA } from './constants'
 import { runBacktest } from './services/simulationEngine'
 import { getStrategyByType } from './services/strategies'
-import { buildBenchmarkProfiles, runBenchmarkBacktests } from './services/benchmarks'
+import { buildBenchmarkProfile, runBenchmarkBacktest } from './services/benchmarks'
 import {
   BacktestWindowState,
   filterMarketDataByMonthWindow,
@@ -181,7 +181,7 @@ const MainApp = () => {
   const monteCarloPlans = useMemo(
     () =>
       showBenchmarks && profiles.length > 0
-        ? [...profiles, ...buildBenchmarkProfiles(profiles[0].config)]
+        ? [...profiles, buildBenchmarkProfile(profiles[0].config)]
         : profiles,
     [profiles, showBenchmarks],
   )
@@ -309,7 +309,7 @@ const MainApp = () => {
           const firstProfile = profiles[0]
           if (!firstProfile) return
 
-          newResults.push(...runBenchmarkBacktests(selectedMarketData, firstProfile.config))
+          newResults.push(runBenchmarkBacktest(selectedMarketData, firstProfile.config))
         }
 
         setResults(newResults)

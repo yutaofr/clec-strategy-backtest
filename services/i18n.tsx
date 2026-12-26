@@ -335,7 +335,7 @@ export const dictionaries: Record<Language, Translations> = {
     resetZoom: 'Reset Zoom',
     selectionMode: 'Selection Mode',
     selectionModeActive: 'Precision Zoom Active',
-    showBenchmark: 'Show Benchmarks (QQQ & QLD)',
+    showBenchmark: 'Show Benchmark (QQQ)',
     calculating: 'Calculating...',
     calculationDesc: 'Running simulation for 400+ combinations',
     largeSetWarning: 'Displaying Top 10 + Bottom 5 strategies for optimal performance.',
@@ -405,10 +405,10 @@ export const dictionaries: Record<Language, Translations> = {
       'These strategies were not liquidated, but their equity was wiped out. The current balance does not mean the original investment recovered:',
     statusNavWipedOut: 'Equity wiped out (Unit NAV = 0)',
     statusDepleted: 'Used up {month}',
-    depletionIntro: 'Same withdrawals as {plan}, but all in one fund:',
-    depletionItem: 'All in {asset}: used up in {month}',
+    depletionText:
+      'With the same withdrawals as {plan}, but all in QQQ, the money would run out in {month}.',
     depletionNote:
-      'Benchmark return and risk below follow the price of QQQ and QLD, not the withdrawals.',
+      'The benchmark’s return and risk follow the price of QQQ itself, not the withdrawals.',
     leverageTwrCardHint: 'Amplified by pledge leverage. Also check IRR, final balance and LTV.',
     leverageTwrTableHint:
       'Pledge leverage amplifies CAGR (TWR), Sharpe and Calmar. Read them together with IRR, final balance and LTV.',
@@ -715,7 +715,7 @@ export const dictionaries: Record<Language, Translations> = {
     resetZoom: 'Réinitialiser le zoom',
     selectionMode: 'Mode Sélection',
     selectionModeActive: 'Zoom de Précision Actif',
-    showBenchmark: 'Afficher les benchmarks (QQQ & QLD)',
+    showBenchmark: 'Afficher le benchmark (QQQ)',
     calculating: 'Calcul en cours...',
     calculationDesc: 'Simulation de plus de 400 combinaisons',
     largeSetWarning:
@@ -788,10 +788,10 @@ export const dictionaries: Record<Language, Translations> = {
       'Ces stratégies n’ont pas été liquidées, mais leurs fonds propres ont été épuisés. Le solde actuel ne signifie pas que l’investissement initial a été récupéré :',
     statusNavWipedOut: 'Fonds propres épuisés (VL = 0)',
     statusDepleted: 'Épuisé {month}',
-    depletionIntro: 'Avec les mêmes retraits que {plan}, mais tout sur un seul fonds :',
-    depletionItem: 'Tout en {asset} : capital épuisé en {month}',
+    depletionText:
+      'Avec les mêmes retraits que {plan}, mais tout en QQQ, le capital serait épuisé en {month}.',
     depletionNote:
-      'Le rendement et le risque des benchmarks ci-dessous suivent le cours de QQQ et QLD, sans tenir compte des retraits.',
+      'Le rendement et le risque du benchmark suivent le cours de QQQ, sans tenir compte des retraits.',
     leverageTwrCardHint:
       'Amplifié par le levier du nantissement. Voir aussi le TRI, le solde final et le LTV.',
     leverageTwrTableHint:
@@ -1089,7 +1089,7 @@ export const dictionaries: Record<Language, Translations> = {
     resetZoom: '重置缩放',
     selectionMode: '框选模式',
     selectionModeActive: '精准缩放已开启',
-    showBenchmark: '显示基准线 (QQQ & QLD)',
+    showBenchmark: '显示基准线 (QQQ)',
     calculating: '正在计算中...',
     calculationDesc: '正在为 400 多个组合运行回测模拟',
     largeSetWarning: '为保证性能，图表仅展示排名靠前的 10 个及回撤最大的 5 个方案。',
@@ -1152,9 +1152,8 @@ export const dictionaries: Record<Language, Translations> = {
     solvencyWipeoutSubNotice: '以下策略未被清算，但曾经穿仓。当前余额不代表原有投资已恢复：',
     statusNavWipedOut: '曾穿仓（单位净值已归零）',
     statusDepleted: '{month} 取完',
-    depletionIntro: '和 {plan} 一样取款，如果只买一只基金：',
-    depletionItem: '全买 {asset}：{month}取完',
-    depletionNote: '下面基准的收益和风险按 QQQ、QLD 本身的涨跌计算，不受取款影响。',
+    depletionText: '和 {plan} 一样取款，如果全买 QQQ，钱会在{month}取完。',
+    depletionNote: '基准的收益和风险按 QQQ 本身的涨跌计算，不受取款影响。',
     leverageTwrCardHint: '受质押杠杆放大，请同时查看 IRR、期末余额和 LTV。',
     leverageTwrTableHint:
       '质押杠杆会放大年化 (TWR)、夏普比率和卡玛比率，请结合 IRR、期末余额和 LTV 一起看。',
@@ -1448,7 +1447,7 @@ export const dictionaries: Record<Language, Translations> = {
     resetZoom: '重置縮放',
     selectionMode: '框選模式',
     selectionModeActive: '精準縮放已開啟',
-    showBenchmark: '顯示基準線 (QQQ & QLD)',
+    showBenchmark: '顯示基準線 (QQQ)',
     calculating: '正在計算中...',
     calculationDesc: '正在為 400 多個組合運行回測模擬',
     largeSetWarning: '為保證性能，圖表僅展示排名靠前的 10 個及回撤最大的 5 個方案。',
@@ -1511,9 +1510,8 @@ export const dictionaries: Record<Language, Translations> = {
     solvencyWipeoutSubNotice: '以下策略未被清算，但曾經穿倉。目前餘額不代表原有投資已恢復：',
     statusNavWipedOut: '曾穿倉（單位淨值已歸零）',
     statusDepleted: '{month} 提完',
-    depletionIntro: '和 {plan} 一樣提款，如果只買一檔基金：',
-    depletionItem: '全買 {asset}：{month}提完',
-    depletionNote: '下面基準的收益和風險依 QQQ、QLD 本身的漲跌計算，不受提款影響。',
+    depletionText: '和 {plan} 一樣提款，如果全買 QQQ，錢會在{month}提完。',
+    depletionNote: '基準的收益和風險依 QQQ 本身的漲跌計算，不受提款影響。',
     leverageTwrCardHint: '受質押槓桿放大，請同時查看 IRR、期末餘額和 LTV。',
     leverageTwrTableHint:
       '質押槓桿會放大年化 (TWR)、夏普比率和卡瑪比率，請結合 IRR、期末餘額和 LTV 一起看。',

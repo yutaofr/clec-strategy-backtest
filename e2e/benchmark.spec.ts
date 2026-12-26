@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Benchmark Integration', () => {
-  test('should include QQQ and QLD benchmarks in results', async ({ page }) => {
+  test('should include QQQ, and only QQQ, as the benchmark', async ({ page }) => {
     await page.goto('/')
 
     // Switch to English for consistent text assertions if needed
@@ -13,8 +13,8 @@ test.describe('Benchmark Integration', () => {
       await backtestBtn.click()
     }
 
-    // Enable Benchmarks explicitly
-    const benchmarkToggle = page.getByText('Show Benchmarks (QQQ & QLD)')
+    // Enable the benchmark explicitly
+    const benchmarkToggle = page.getByText('Show Benchmark (QQQ)')
     await benchmarkToggle.scrollIntoViewIfNeeded()
     await benchmarkToggle.click()
 
@@ -26,9 +26,9 @@ test.describe('Benchmark Integration', () => {
     // Wait for results
     await expect(page.locator('.recharts-surface').first()).toBeVisible({ timeout: 15000 })
 
-    // Check for Benchmark Names in the UI (Legend or Cards)
+    // Check for the benchmark name in the UI (Legend or Cards)
     await expect(page.getByText('Benchmark: QQQ').first()).toBeVisible()
-    await expect(page.getByText('Benchmark: QLD').first()).toBeVisible()
+    await expect(page.getByText('Benchmark: QLD')).toHaveCount(0)
   })
 
   test('says when withdrawals use up a benchmark and keeps its own return', async ({ page }) => {
@@ -77,8 +77,9 @@ test.describe('Benchmark Integration', () => {
     await page.goto('/')
 
     const note = page.getByTestId('benchmark-depletion')
-    await expect(note).toContainText('All in QQQ: used up in March 2023', { timeout: 15000 })
-    await expect(note).toContainText('All in QLD: used up in April 2004')
+    await expect(note).toContainText('all in QQQ, the money would run out in March 2023', {
+      timeout: 15000,
+    })
 
     const banner = page.getByTestId('solvency-banner')
     await expect(banner).toContainText('1/1 Survived / 0 Liquidated')
@@ -88,6 +89,6 @@ test.describe('Benchmark Integration', () => {
     await expect(row).toContainText('Used up 2023-03')
     await expect(row).toContainText('6.96%')
     await expect(row).not.toContainText('-100.00%')
-    await expect(page.getByTestId('rr-benchmark')).toHaveCount(2)
+    await expect(page.getByTestId('rr-benchmark')).toHaveCount(1)
   })
 })

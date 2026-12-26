@@ -21,8 +21,8 @@ test.describe('Dynamic Chart Height', () => {
       return box?.height || 0
     }
 
-    // 3. Ensure Benchmarks is checked to match the logic of 8 results (6 profiles + 2 benchmarks)
-    const benchmarkToggle = page.getByText('Show Benchmarks (QQQ & QLD)')
+    // 3. Ensure the benchmark is checked to match the logic of 7 results (6 profiles + 1 benchmark)
+    const benchmarkToggle = page.getByText('Show Benchmark (QQQ)')
     const isChecked = await page.locator('input[type="checkbox"]').last().isChecked()
     if (!isChecked) {
       await benchmarkToggle.scrollIntoViewIfNeeded()
@@ -49,19 +49,19 @@ test.describe('Dynamic Chart Height', () => {
     await page.locator('button:has-text("Run Comparison")').last().click()
 
     // 7. Check new height
-    // 6 user profiles + 2 benchmarks = 8 results
-    // threshold=5, multiplier=20 -> 400 + (8-5)*20 = 460
+    // 6 user profiles + 1 benchmark = 7 results
+    // threshold=5, multiplier=20 -> 400 + (7-5)*20 = 440
     const newHeight = await getChartHeight()
-    console.log(`New height with 8 results (6 profiles + 2 benchmarks): ${newHeight}px`)
-    expect(newHeight).toBe(460)
+    console.log(`New height with 7 results (6 profiles + 1 benchmark): ${newHeight}px`)
+    expect(newHeight).toBe(440)
 
-    // 8. One more profile for good measure (7 profiles + 2 benchmarks = 9 results)
+    // 8. One more profile for good measure (7 profiles + 1 benchmark = 8 results)
     await page.getByTitle('Copy Profile').first().click()
     await page.locator('button:has-text("Done")').last().click()
     await page.locator('button:has-text("Run Comparison")').last().click()
 
     const finalHeight = await getChartHeight()
-    console.log(`Final height with 9 results: ${finalHeight}px`)
-    expect(finalHeight).toBe(480)
+    console.log(`Final height with 8 results: ${finalHeight}px`)
+    expect(finalHeight).toBe(460)
   })
 })

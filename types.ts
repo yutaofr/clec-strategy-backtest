@@ -102,7 +102,7 @@ export interface SimulationResult {
   isBankrupt: boolean
   bankruptcyDate: string | null
   bankruptcyReason: BankruptcyReason | null
-  /** Benchmarks only: the month withdrawals used up the money. Such a run is not bankrupt. */
+  /** Benchmark only: the month withdrawals used up the money. Such a run is not bankrupt. */
   depletedDate?: string | null
   /** Set together with depletedDate: the asset held without withdrawals. See getNavHistory. */
   navHistory?: PortfolioState[]
