@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { AssetConfig, Profile, StrategyType } from '../types'
 import { Plus, Trash2, Download, Upload, Calendar, Play } from 'lucide-react'
+import { migrateProfiles } from '../services/profileMigration'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
 import { ProfileCard } from './ProfileCard'
@@ -40,6 +41,8 @@ const DEFAULT_ASSET_CONFIG: AssetConfig = {
   contributionAmount: 500,
   contributionIntervalMonths: 1,
   yearlyContributionMonth: 12,
+  withdrawalAmount: 0,
+  withdrawalIntervalMonths: 1,
   qqqWeight: 50,
   qldWeight: 40,
   contributionQqqWeight: 100,
@@ -300,7 +303,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
       try {
         const imported = JSON.parse(event.target?.result as string)
         if (Array.isArray(imported)) {
-          onProfilesChange(imported)
+          onProfilesChange(migrateProfiles(imported))
         }
       } catch (err) {
         console.error('Import failed:', err)

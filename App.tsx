@@ -27,6 +27,8 @@ import {
 import { LanguageProvider, useTranslation, Language } from './services/i18n'
 import { acquireBodyScrollLock } from './services/scrollLock'
 import { shouldRenderVercelAnalytics, trackEvent } from './services/analytics'
+import { loadSavedProfiles } from './services/profileMigration'
+import { ReleaseNotesModal } from './components/ReleaseNotesModal'
 import { version } from './package.json'
 
 const DEFAULT_CONFIG_A: AssetConfig = {
@@ -34,6 +36,8 @@ const DEFAULT_CONFIG_A: AssetConfig = {
   contributionAmount: 5000,
   contributionIntervalMonths: 1,
   yearlyContributionMonth: 12,
+  withdrawalAmount: 0,
+  withdrawalIntervalMonths: 1,
   qqqWeight: 50,
   qldWeight: 40,
   contributionQqqWeight: 100,
@@ -61,6 +65,8 @@ const DEFAULT_CONFIG_B: AssetConfig = {
   contributionAmount: 5000,
   contributionIntervalMonths: 1,
   yearlyContributionMonth: 12,
+  withdrawalAmount: 0,
+  withdrawalIntervalMonths: 1,
   qqqWeight: 10,
   qldWeight: 80,
   contributionQqqWeight: 10,
@@ -146,19 +152,26 @@ const BrandMark = () => (
   </svg>
 )
 
+const VersionButton = ({ className, onClick }: { className: string; onClick: () => void }) => {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={t('openReleaseNotes')}
+      aria-label={`v${version}, ${t('openReleaseNotes')}`}
+      className={`${className} items-center h-9 px-2 rounded-lg text-xs font-mono text-slate-500 underline decoration-dotted decoration-slate-400 underline-offset-4 hover:text-slate-900 hover:bg-slate-100 transition-colors duration-150 flex-shrink-0`}
+    >
+      v{version}
+    </button>
+  )
+}
+
 const MainApp = () => {
   const { t, language, setLanguage } = useTranslation()
-  const [profiles, setProfiles] = useState<Profile[]>(() => {
-    const saved = localStorage.getItem('app_profiles')
-    if (saved) {
-      try {
-        return JSON.parse(saved)
-      } catch (e) {
-        console.error('Failed to parse saved profiles:', e)
-      }
-    }
-    return INITIAL_PROFILES
-  })
+  const [profiles, setProfiles] = useState<Profile[]>(
+    () => loadSavedProfiles(localStorage) ?? INITIAL_PROFILES,
+  )
   const [results, setResults] = useState<SimulationResult[]>([])
   const [isCalculated, setIsCalculated] = useState(false)
   const [showBenchmarks, setShowBenchmarks] = useState<boolean>(() => {
@@ -187,6 +200,8 @@ const MainApp = () => {
   )
 
   const [reportResult, setReportResult] = useState<SimulationResult | null>(null)
+
+  const [showReleaseNotes, setShowReleaseNotes] = useState(false)
 
   const [isSidebarOpen, setSidebarOpen] = useState(() => {
     // On a phone the panel covers the results, so it starts closed
@@ -385,6 +400,8 @@ const MainApp = () => {
         </div>
       )}
 
+      {showReleaseNotes && <ReleaseNotesModal onClose={() => setShowReleaseNotes(false)} />}
+
       {/* Unified Single-Line Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 safe-top">
         <div className="px-3.5 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-3">
@@ -424,12 +441,13 @@ const MainApp = () => {
 
             <div className="flex items-center gap-2.5 min-w-0">
               <BrandMark />
-              <h1 className="font-bold text-[15px] sm:text-[17px] tracking-[-0.025em] text-slate-900 truncate flex items-baseline gap-1.5">
-                <span className="truncate">{t('appTitle')}</span>
-                <span className="text-xs font-mono font-normal text-slate-500 hidden sm:inline">
-                  v{version}
-                </span>
+              <h1 className="font-bold text-[15px] sm:text-[17px] tracking-[-0.025em] text-slate-900 truncate">
+                {t('appTitle')}
               </h1>
+              <VersionButton
+                className="hidden sm:inline-flex -ml-2"
+                onClick={() => setShowReleaseNotes(true)}
+              />
             </div>
           </div>
 
@@ -486,6 +504,7 @@ const MainApp = () => {
             <div className="flex items-center gap-2">
               <BrandMark />
               <span className="font-bold text-sm text-slate-900">{t('profiles')}</span>
+              <VersionButton className="sm:hidden" onClick={() => setShowReleaseNotes(true)} />
             </div>
             <button
               type="button"

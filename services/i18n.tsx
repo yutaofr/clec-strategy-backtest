@@ -147,6 +147,31 @@ export const dictionaries: Record<Language, Translations> = {
     month_oct: 'October',
     month_nov: 'November',
     month_dec: 'December',
+    withdrawals: 'Withdrawals',
+    withdrawalHint: 'Paid from cash first, then by selling QQQ, then QLD.',
+    withdrawalYearlyHint: 'Yearly withdrawals happen every January.',
+    releaseNotes: 'What’s new',
+    openReleaseNotes: 'See what changed in each version',
+    rel_1_7_0_field:
+      'Withdrawals now have their own amount, monthly or yearly (every January). Contributions no longer accept negative amounts.',
+    rel_1_7_0_order:
+      'Withdrawals are always paid from cash first, then by selling QQQ, then QLD. They used to follow the contribution allocation, so older plans may now give different results, as may the withdrawal limit in the Monte Carlo simulation.',
+    rel_1_7_0_convert:
+      'Older plans are converted automatically: a contribution of -2,000 becomes a withdrawal of 2,000. Quarterly withdrawals become monthly, and yearly ones move to January.',
+    rel_1_7_0_notes: 'Click the version number to see what changed.',
+    rel_1_6_2_sell:
+      'When a withdrawal uses up the cash, QQQ is sold, then QLD. A plan is bankrupt only when nothing is left.',
+    rel_1_6_1_benchmark:
+      'QQQ is now the only benchmark. If withdrawals use it up, the page says when, instead of calling it bankrupt.',
+    rel_1_6_1_return: 'The benchmark’s return follows the price of QQQ itself.',
+    rel_1_6_1_speed: 'Pages load faster.',
+    rel_1_6_0_note:
+      'The results page says which QLD prices are simulated: March 2000 to June 2006.',
+    rel_1_6_0_data: 'Market data added up to December 24, 2026.',
+    rel_1_5_1_scatter: 'New chart comparing the return and risk of every plan.',
+    rel_1_5_1_mc:
+      'New Monte Carlo simulation: the chance of bankruptcy, and how much you can withdraw or borrow.',
+    rel_1_5_1_twr: 'Returns and drawdowns are no longer affected by contributions and withdrawals.',
     targetAllocation: 'Portfolio Allocation (Target)',
     contributionAllocation: 'Contribution Allocation',
     cash: 'Cash',
@@ -524,6 +549,32 @@ export const dictionaries: Record<Language, Translations> = {
     month_oct: 'Octobre',
     month_nov: 'Novembre',
     month_dec: 'Décembre',
+    withdrawals: 'Retraits',
+    withdrawalHint: 'Pris d’abord sur le cash, puis en vendant le QQQ, puis le QLD.',
+    withdrawalYearlyHint: 'Les retraits annuels ont lieu chaque mois de janvier.',
+    releaseNotes: 'Nouveautés',
+    openReleaseNotes: 'Voir les changements de chaque version',
+    rel_1_7_0_field:
+      'Les retraits ont maintenant leur propre montant, mensuel ou annuel (chaque mois de janvier). Les versements n’acceptent plus de montant négatif.',
+    rel_1_7_0_order:
+      'Les retraits sont toujours pris d’abord sur le cash, puis en vendant le QQQ, puis le QLD. Ils suivaient auparavant l’allocation des versements : les anciens profils peuvent donc donner des résultats différents, tout comme la limite de retrait de la simulation Monte Carlo.',
+    rel_1_7_0_convert:
+      'Les anciens profils sont convertis automatiquement : un versement de -2 000 devient un retrait de 2 000. Les retraits trimestriels deviennent mensuels et les retraits annuels passent en janvier.',
+    rel_1_7_0_notes: 'Cliquez sur le numéro de version pour voir les changements.',
+    rel_1_6_2_sell:
+      'Quand un retrait épuise le cash, le QQQ est vendu, puis le QLD. Un profil n’est en faillite que lorsqu’il ne reste plus rien.',
+    rel_1_6_1_benchmark:
+      'Le QQQ est désormais le seul indice de référence. Si les retraits l’épuisent, la page indique quand, sans parler de faillite.',
+    rel_1_6_1_return: 'Le rendement de l’indice de référence suit le cours du QQQ lui-même.',
+    rel_1_6_1_speed: 'Les pages se chargent plus vite.',
+    rel_1_6_0_note:
+      'La page de résultats précise quels cours du QLD sont simulés : de mars 2000 à juin 2006.',
+    rel_1_6_0_data: 'Données de marché ajoutées jusqu’au 24 décembre 2026.',
+    rel_1_5_1_scatter: 'Nouveau graphique comparant le rendement et le risque de tous les profils.',
+    rel_1_5_1_mc:
+      'Nouvelle simulation Monte Carlo : la probabilité de faillite, et combien vous pouvez retirer ou emprunter.',
+    rel_1_5_1_twr:
+      'Les versements et les retraits n’influencent plus le rendement ni les baisses affichées.',
     targetAllocation: 'Allocation Portefeuille (Cible)',
     contributionAllocation: 'Allocation des Contributions',
     cash: 'Cash',
@@ -903,6 +954,26 @@ export const dictionaries: Record<Language, Translations> = {
     month_oct: '10月',
     month_nov: '11月',
     month_dec: '12月',
+    withdrawals: '提款设置',
+    withdrawalHint: '先用现金，再卖 QQQ，最后卖 QLD。',
+    withdrawalYearlyHint: '每年 1 月提款。',
+    releaseNotes: '更新内容',
+    openReleaseNotes: '查看各版本的更新内容',
+    rel_1_7_0_field: '提款有了单独的输入框，可以选每月或每年（每年 1 月）。定投不再接受负数。',
+    rel_1_7_0_order:
+      '提款统一先用现金，再卖 QQQ，最后卖 QLD。以前是按定投分配比例卖出，所以旧方案的回测结果和蒙特卡洛的取款上限可能和以前不同。',
+    rel_1_7_0_convert:
+      '旧方案会自动转换，例如定投 -2,000 会变成提款 2,000。按季提款改为每月提款，按年提款改到 1 月。',
+    rel_1_7_0_notes: '点版本号可以查看各版本的更新内容。',
+    rel_1_6_2_sell: '提款用完现金后，先卖 QQQ，再卖 QLD，全部卖完才算破产。',
+    rel_1_6_1_benchmark: '基准只保留 QQQ。提款把基准的钱取完时，会写明是哪个月，不再显示为破产。',
+    rel_1_6_1_return: '基准的收益按 QQQ 本身的涨跌计算。',
+    rel_1_6_1_speed: '网页打开更快。',
+    rel_1_6_0_note: '结果页注明哪一段 QLD 行情是模拟的：2000 年 3 月到 2006 年 6 月。',
+    rel_1_6_0_data: '行情数据更新到 2026 年 12 月 24 日。',
+    rel_1_5_1_scatter: '新增收益与风险图，可以比较所有方案。',
+    rel_1_5_1_mc: '新增蒙特卡洛模拟，可以看破产概率，以及最多能取多少、借多少。',
+    rel_1_5_1_twr: '收益率和回撤不再受定投和提款影响。',
     targetAllocation: '目标持仓比例',
     contributionAllocation: '定投分配比例',
     cash: '现金',
@@ -1259,6 +1330,26 @@ export const dictionaries: Record<Language, Translations> = {
     month_oct: '10月',
     month_nov: '11月',
     month_dec: '12月',
+    withdrawals: '提款設定',
+    withdrawalHint: '先用現金，再賣 QQQ，最後賣 QLD。',
+    withdrawalYearlyHint: '每年 1 月提款。',
+    releaseNotes: '更新內容',
+    openReleaseNotes: '查看各版本的更新內容',
+    rel_1_7_0_field: '提款有了單獨的輸入框，可以選每月或每年（每年 1 月）。定期定額不再接受負數。',
+    rel_1_7_0_order:
+      '提款統一先用現金，再賣 QQQ，最後賣 QLD。以前是按定投分配比例賣出，所以舊方案的回測結果和蒙地卡羅的提款上限可能和以前不同。',
+    rel_1_7_0_convert:
+      '舊方案會自動轉換，例如定期定額 -2,000 會變成提款 2,000。按季提款改為每月提款，按年提款改到 1 月。',
+    rel_1_7_0_notes: '點版本號可以查看各版本的更新內容。',
+    rel_1_6_2_sell: '提款用完現金後，先賣 QQQ，再賣 QLD，全部賣完才算破產。',
+    rel_1_6_1_benchmark: '基準只保留 QQQ。提款把基準的錢領完時，會寫明是哪個月，不再顯示為破產。',
+    rel_1_6_1_return: '基準的報酬按 QQQ 本身的漲跌計算。',
+    rel_1_6_1_speed: '網頁開啟更快。',
+    rel_1_6_0_note: '結果頁註明哪一段 QLD 行情是模擬的：2000 年 3 月到 2006 年 6 月。',
+    rel_1_6_0_data: '行情資料更新到 2026 年 12 月 24 日。',
+    rel_1_5_1_scatter: '新增報酬與風險圖，可以比較所有方案。',
+    rel_1_5_1_mc: '新增蒙地卡羅模擬，可以看破產機率，以及最多能提多少、借多少。',
+    rel_1_5_1_twr: '報酬率和回撤不再受定期定額和提款影響。',
     targetAllocation: '目標持倉比例',
     contributionAllocation: '定投分配比例',
     cash: '現金',

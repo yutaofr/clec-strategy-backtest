@@ -164,7 +164,8 @@ const SOLVENCY_PROFILES: Profile[] = [
     strategyType: 'REBALANCE',
     config: {
       initialCapital: 1000000,
-      contributionAmount: -2250,
+      contributionAmount: 0,
+      withdrawalAmount: 2250,
       contributionIntervalMonths: 1,
       yearlyContributionMonth: 12,
       qqqWeight: 80,
@@ -194,7 +195,8 @@ const SOLVENCY_PROFILES: Profile[] = [
     strategyType: 'REBALANCE',
     config: {
       initialCapital: 1000000,
-      contributionAmount: -2333,
+      contributionAmount: 0,
+      withdrawalAmount: 2333,
       contributionIntervalMonths: 1,
       yearlyContributionMonth: 12,
       qqqWeight: 80,

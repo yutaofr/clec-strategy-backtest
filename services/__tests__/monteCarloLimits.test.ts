@@ -71,7 +71,7 @@ describe('findPlanLimit', () => {
       [
         withdrawal,
         'MONTHLY_WITHDRAWAL',
-        (amount) => ({ contributionAmount: -amount, contributionIntervalMonths: 1 }),
+        (amount) => ({ contributionAmount: 0, withdrawalAmount: amount }),
       ],
       [
         planOf(borrowing(), strategyType),
@@ -100,7 +100,7 @@ describe('findPlanLimit', () => {
   })
 
   it('finds nothing to borrow when withdrawals alone break the target', () => {
-    const plan = planOf({ ...borrowing(), contributionAmount: -40_000 })
+    const plan = planOf({ ...borrowing(), withdrawalAmount: 40_000 })
     const limit = findPlanLimit(plan, settings, factors)
     expect(limit?.baseRuin).toBe(ruinWith(plan, borrowing({ withdrawValue: 0 })))
     expect(limit?.baseRuin).toBeGreaterThan(0.1)

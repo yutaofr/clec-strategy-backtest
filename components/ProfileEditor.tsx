@@ -6,6 +6,7 @@ import {
   DollarSign,
   Percent,
   TrendingUp,
+  Wallet,
   PieChart,
   Coins,
   Landmark,
@@ -241,9 +242,12 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 <input
                   type="number"
                   inputMode="numeric"
+                  min="0"
                   value={profile.config.contributionAmount}
                   onChange={(e) =>
-                    onUpdateProfile(profile.id, { contributionAmount: Number(e.target.value) })
+                    onUpdateProfile(profile.id, {
+                      contributionAmount: Math.max(0, Number(e.target.value)),
+                    })
                   }
                   className={`${INPUT_CLASS} font-mono`}
                 />
@@ -291,6 +295,57 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 </select>
               </div>
             )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <Wallet className="w-3.5 h-3.5 text-amber-600" />
+              {t('withdrawals')}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="withdrawal-amount-input" className={LABEL_CLASS}>
+                  {t('amount')}
+                </label>
+                <input
+                  id="withdrawal-amount-input"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  value={profile.config.withdrawalAmount ?? 0}
+                  onChange={(e) =>
+                    onUpdateProfile(profile.id, {
+                      withdrawalAmount: Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div>
+                <label htmlFor="withdrawal-frequency-select" className={LABEL_CLASS}>
+                  {t('freq')}
+                </label>
+                <select
+                  id="withdrawal-frequency-select"
+                  value={profile.config.withdrawalIntervalMonths ?? 1}
+                  onChange={(e) =>
+                    onUpdateProfile(profile.id, {
+                      withdrawalIntervalMonths: Number(e.target.value),
+                    })
+                  }
+                  className={INPUT_CLASS}
+                >
+                  <option value={1}>{t('monthly')}</option>
+                  <option value={12}>{t('yearly')}</option>
+                </select>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {profile.config.withdrawalIntervalMonths === 12 && `${t('withdrawalYearlyHint')} `}
+              {t('withdrawalHint')}
+            </p>
           </div>
         </section>
 

@@ -117,19 +117,25 @@ const SCENARIOS: Record<string, AssetConfig> = {
     contributionIntervalMonths: 12,
     yearlyContributionMonth: 6,
   },
-  'monthly withdrawals': { ...baseConfig, contributionAmount: -6000, contributionQqqWeight: 50 },
+  'monthly withdrawals': {
+    ...baseConfig,
+    contributionAmount: 0,
+    withdrawalAmount: 6000,
+    contributionQqqWeight: 50,
+  },
   'withdrawals from cash, then QQQ, then QLD': {
     ...baseConfig,
-    contributionAmount: -5000,
+    contributionAmount: 0,
+    withdrawalAmount: 5000,
     qqqWeight: 40,
     qldWeight: 30,
     contributionQqqWeight: 0,
   },
-  'withdrawals from QLD first': {
+  'yearly withdrawals next to monthly deposits': {
     ...baseConfig,
-    contributionAmount: -5000,
-    contributionQqqWeight: 0,
-    contributionQldWeight: 100,
+    contributionQldWeight: 50,
+    withdrawalAmount: 90000,
+    withdrawalIntervalMonths: 12,
   },
   'weights above 100%': { ...baseConfig, qqqWeight: 90, qldWeight: 60 },
   'expense fields left empty': {
@@ -193,7 +199,9 @@ describe('Monte Carlo kernel matches runBacktest', () => {
     const ratio = percent.map((value) => value / 100)
     const configArbitrary: fc.Arbitrary<AssetConfig> = fc.record({
       initialCapital: fc.constantFrom(0, 1000, 1_000_000),
-      contributionAmount: fc.integer({ min: -10000, max: 10000 }),
+      contributionAmount: fc.integer({ min: 0, max: 10000 }),
+      withdrawalAmount: fc.integer({ min: 0, max: 10000 }),
+      withdrawalIntervalMonths: fc.constantFrom(1, 12),
       contributionIntervalMonths: fc.constantFrom(0, 1, 3, 12),
       yearlyContributionMonth: fc.integer({ min: 1, max: 12 }),
       qqqWeight: percent,
@@ -243,7 +251,7 @@ describe('Monte Carlo kernel cash totals', () => {
     expect(outcome.invested).toBe(1_000_000 + 23 * 5000)
     expect(outcome.withdrawn).toBe(14000)
 
-    run({ ...baseConfig, contributionAmount: -1000 })
+    run({ ...baseConfig, contributionAmount: 0, withdrawalAmount: 1000 })
     expect(outcome.invested).toBe(1_000_000)
     expect(outcome.withdrawn).toBe(23000)
   })

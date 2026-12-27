@@ -118,13 +118,13 @@ describe('accounting', () => {
     it('returns initialCapital at month 0, contributionAmount on contribution months, else 0', () => {
       const config = createBaseConfig({
         initialCapital: 50000,
-        contributionAmount: -1500,
+        contributionAmount: 1500,
         contributionIntervalMonths: 12,
         yearlyContributionMonth: 12,
       })
       expect(getExternalStrategyFlow('2000-03-01', 0, config)).toBe(50000)
       expect(getExternalStrategyFlow('2000-06-01', 3, config)).toBe(0)
-      expect(getExternalStrategyFlow('2000-12-01', 9, config)).toBe(-1500)
+      expect(getExternalStrategyFlow('2000-12-01', 9, config)).toBe(1500)
     })
   })
 })
