@@ -1,0 +1,27 @@
+name: Version check
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Manual Checkout
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git init
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch origin "refs/pull/${PR_NUMBER}/head" "+refs/heads/${BASE_REF}:refs/remotes/origin/base"
+          git checkout "$(git rev-parse FETCH_HEAD)"
+
+      - name: Website changes must raise the version
+        run: node scripts/checkVersion.mjs origin/base

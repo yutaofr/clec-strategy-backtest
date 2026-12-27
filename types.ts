@@ -27,9 +27,13 @@ export interface LeverageConfig {
 
 export interface AssetConfig {
   initialCapital: number
-  contributionAmount: number // Amount per period
+  contributionAmount: number // Amount per period, never negative
   contributionIntervalMonths: number // 1 = Monthly, 3 = Quarterly, 12 = Yearly
   yearlyContributionMonth: number // 1-12, which month for yearly contributions (default 12 = December)
+
+  // Withdrawals, paid from cash, then QQQ, then QLD
+  withdrawalAmount?: number // Amount per period, never negative (default 0)
+  withdrawalIntervalMonths?: number // 1 = Monthly (default), 12 = Yearly, every January
 
   // Initial / Target Portfolio Allocation
   qqqWeight: number // 0-100

@@ -91,7 +91,7 @@ describe('i18n dictionaries for balance sheet and risk scope disclosure', () => 
       en: '(Based on Unit NAV, TWR; excludes deposits, withdrawals and loan principal, but includes loan interest and leverage effects.)',
       fr: '(Calculé sur la valeur liquidative, TWR, hors versements, retraits et capital emprunté, mais intérêts du prêt et effet de levier compris.)',
       'zh-CN':
-        '（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+        '（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
       'zh-TW':
         '（依單位淨值 TWR 計算，已剔除定投、提款和借款本金的進出，但包含貸款利息和槓桿的影響。）',
     }

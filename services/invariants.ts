@@ -82,6 +82,14 @@ const isScheduledContribution = (
   return monthIndex % config.contributionIntervalMonths === 0
 }
 
+// Independently checks withdrawals: every month, or every January, but never in the first month
+const computeWithdrawal = (date: string, monthIndex: number, config: AssetConfig): number => {
+  if (monthIndex <= 0) return 0
+  const isYearly = config.withdrawalIntervalMonths === 12
+  if (isYearly && parseInt(date.substring(5, 7), 10) !== 1) return 0
+  return config.withdrawalAmount ?? 0
+}
+
 const computeBorrowAmount = (
   state: PortfolioState,
   row: MarketDataRow,
@@ -734,10 +742,14 @@ export const auditSimulationResult = (
       const priceGain =
         prev.shares.QQQ * (row.qqqClose - prevRow.qqqClose) +
         prev.shares.QLD * (row.qldClose - prevRow.qldClose)
-      const dcaFlow = isScheduledContribution(row.date, t, config) ? config.contributionAmount : 0
+      const contribution = isScheduledContribution(row.date, t, config)
+        ? config.contributionAmount
+        : 0
+      const withdrawal = computeWithdrawal(row.date, t, config)
+      const investorFlow = contribution - withdrawal
 
       const expectedNetUnclamped =
-        prevNetUnclamped + priceGain + cashInterest - interestDue + dcaFlow - borrowAmount
+        prevNetUnclamped + priceGain + cashInterest - interestDue + investorFlow - borrowAmount
       const expectedEquity = Math.max(0, expectedNetUnclamped)
 
       const bridgeScale = Math.max(
@@ -749,7 +761,8 @@ export const auditSimulationResult = (
         Math.abs(state.totalValue),
         Math.abs(expectedEquity),
         Math.abs(priceGain),
-        Math.abs(dcaFlow),
+        contribution,
+        withdrawal,
         Math.abs(borrowAmount),
         Math.abs(cashInterest),
         Math.abs(interestDue),
@@ -799,7 +812,7 @@ export const auditSimulationResult = (
         // A debt-free account holding only dust keeps a frozen NAV, so its tiny gains land in units
         const dormantGain =
           prev.totalValue <= DUST_EPSILON && prevLiabilities <= 0 ? priceGain + cashInterest : 0
-        const expectedUnitFlow = dcaFlow - borrowAmount + dormantGain
+        const expectedUnitFlow = investorFlow - borrowAmount + dormantGain
         if (!isWithinEquityDustTol(actualUnitFlow, expectedUnitFlow, bridgeScale, dustTol)) {
           violations.push({
             code: 'UNIT_CONSERVATION',

@@ -5,7 +5,7 @@ import {
   StrategyFunction,
   StrategyType,
 } from '../types'
-import { isContributionMonth, normalizeAllocationWeights } from './accounting'
+import { getContribution, getWithdrawal, normalizeAllocationWeights } from './accounting'
 
 interface CashAdequacyResult {
   isAdequate: boolean
@@ -46,24 +46,22 @@ const executeProfitHarvest = (
 }
 
 /**
- * A withdrawal can take more from one asset than the account holds. The rest then comes from
- * cash, QQQ and QLD, in that order. Cash ends up negative only once everything has been sold.
+ * Pays a withdrawal from cash, then QQQ, then QLD. Cash ends up negative only once everything
+ * has been sold.
  */
-const coverShortfall = (state: PortfolioState, { qqqClose, qldClose }: MarketDataRow): void => {
-  const { shares } = state
-  if (state.cashBalance >= 0 && shares.QQQ >= 0 && shares.QLD >= 0) return
+const payWithdrawal = (
+  state: PortfolioState,
+  amount: number,
+  { qqqClose, qldClose }: MarketDataRow,
+): void => {
+  state.cashBalance -= amount
+  if (state.cashBalance >= 0) return
 
-  let shortfall =
-    Math.max(0, -state.cashBalance) +
-    Math.max(0, -shares.QQQ) * qqqClose +
-    Math.max(0, -shares.QLD) * qldClose
-
-  const cashUsed = Math.min(Math.max(0, state.cashBalance), shortfall)
-  state.cashBalance = Math.max(0, state.cashBalance) - cashUsed
-  shortfall -= cashUsed
+  let shortfall = -state.cashBalance
+  state.cashBalance = 0
 
   const sell = (held: number, price: number): number => {
-    const value = Math.max(0, held) * price
+    const value = held * price
     if (value <= shortfall) {
       shortfall -= value
       return 0
@@ -72,13 +70,13 @@ const coverShortfall = (state: PortfolioState, { qqqClose, qldClose }: MarketDat
     shortfall = 0
     return remaining
   }
-  shares.QQQ = sell(shares.QQQ, qqqClose)
-  shares.QLD = sell(shares.QLD, qldClose)
+  state.shares.QQQ = sell(state.shares.QQQ, qqqClose)
+  state.shares.QLD = sell(state.shares.QLD, qldClose)
 
   if (shortfall > 0) state.cashBalance = -shortfall
 }
 
-/** Net money moved into QLD by this month's contribution or withdrawal. */
+/** Net money moved into QLD by this month's contribution and withdrawal. */
 const getQldInflow = (
   before: PortfolioState,
   after: PortfolioState,
@@ -86,22 +84,22 @@ const getQldInflow = (
   config: AssetConfig,
   monthIndex: number,
 ): number => {
-  if (!isContributionMonth(marketData.date, monthIndex, config)) return 0
-  // A withdrawal may have sold more or less QLD than its weight says
-  if (config.contributionAmount < 0) {
+  if (monthIndex === 0) return 0
+  // A withdrawal sells QLD only when cash and QQQ are used up
+  if (getWithdrawal(marketData.date, monthIndex, config) > 0) {
     return (after.shares.QLD - before.shares.QLD) * marketData.qldClose
   }
   const { qld } = normalizeAllocationWeights(
     config.contributionQqqWeight,
     config.contributionQldWeight,
   )
-  return config.contributionAmount * qld
+  return getContribution(marketData.date, monthIndex, config) * qld
 }
 
 /**
  * Strategy: No Rebalancing (Buy & Hold + DCA)
  * T=0: Buy based on PORTFOLIO weights (Initial Capital).
- * T>0: Buy using contribution amount based on CONTRIBUTION weights.
+ * T>0: Buy using contribution amount based on CONTRIBUTION weights, then pay any withdrawal.
  * No yearly rebalancing is performed.
  */
 export const strategyNoRebalance: StrategyFunction = (state, marketData, config, monthIndex) => {
@@ -120,20 +118,20 @@ export const strategyNoRebalance: StrategyFunction = (state, marketData, config,
       QLD: (config.initialCapital * weights.qld) / marketData.qldClose,
     }
     newState.cashBalance = config.initialCapital * weights.cash
-  } else if (isContributionMonth(marketData.date, monthIndex, config)) {
-    const contribWeights = normalizeAllocationWeights(
-      config.contributionQqqWeight,
-      config.contributionQldWeight,
-    )
+  } else {
+    const contribution = getContribution(marketData.date, monthIndex, config)
+    if (contribution > 0) {
+      const contribWeights = normalizeAllocationWeights(
+        config.contributionQqqWeight,
+        config.contributionQldWeight,
+      )
+      newState.shares.QQQ += (contribution * contribWeights.qqq) / marketData.qqqClose
+      newState.shares.QLD += (contribution * contribWeights.qld) / marketData.qldClose
+      newState.cashBalance += contribution * contribWeights.cash
+    }
 
-    const qqqBuy = config.contributionAmount * contribWeights.qqq
-    const qldBuy = config.contributionAmount * contribWeights.qld
-    const cashAdd = config.contributionAmount * contribWeights.cash
-
-    newState.shares.QQQ += qqqBuy / marketData.qqqClose
-    newState.shares.QLD += qldBuy / marketData.qldClose
-    newState.cashBalance += cashAdd
-    if (config.contributionAmount < 0) coverShortfall(newState, marketData)
+    const withdrawal = getWithdrawal(marketData.date, monthIndex, config)
+    if (withdrawal > 0) payWithdrawal(newState, withdrawal, marketData)
   }
 
   newState.totalValue =

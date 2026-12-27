@@ -13,8 +13,10 @@ import {
   INITIAL_UNIT_NAV,
   NAV_MIN_EQUITY,
   clampPledgeRatio,
+  getContribution,
   getEffectiveLowPrices,
   getExternalStrategyFlow,
+  getWithdrawal,
 } from './accounting'
 import {
   calculateCAGR,
@@ -273,16 +275,20 @@ export const runBacktest = (
     investorCashFlows[index] -= externalFlow
 
     if (recordEvents) {
-      if (externalFlow > 0) {
+      const deposit =
+        index === 0 ? config.initialCapital : getContribution(dataRow.date, index, config)
+      if (deposit > 0) {
         monthEvents.push({
           type: 'DEPOSIT',
-          amount: externalFlow,
+          amount: deposit,
           description: index === 0 ? 'Initial Capital Deposit' : 'Recurring Contribution / Deposit',
         })
-      } else if (externalFlow < 0) {
+      }
+      const withdrawal = getWithdrawal(dataRow.date, index, config)
+      if (withdrawal > 0) {
         monthEvents.push({
           type: 'WITHDRAW',
-          amount: externalFlow,
+          amount: -withdrawal,
           description: 'Recurring Withdrawal',
         })
       }

@@ -82,10 +82,11 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       expect(result.history[2].totalValue).toBe(1200)
     })
 
-    it('should handle negative DCA', () => {
+    it('should handle withdrawals', () => {
       const config = createBaseConfig()
       config.initialCapital = 1000
-      config.contributionAmount = -100
+      config.contributionAmount = 0
+      config.withdrawalAmount = 100
       const data = generateMarketData(3)
       const result = runBacktest(data, strategyNoRebalance, config, 'Test')
       expect(result.history[2].totalValue).toBe(800)
@@ -608,10 +609,11 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       expect(result.history[1].totalValue).toBe(0)
     })
 
-    it('records explicit negative-DCA WITHDRAW events and accrues cash interest below $0.01', () => {
+    it('records explicit WITHDRAW events and accrues cash interest below $0.01', () => {
       const config = createBaseConfig()
       config.initialCapital = 100
-      config.contributionAmount = -10
+      config.contributionAmount = 0
+      config.withdrawalAmount = 10
       config.contributionIntervalMonths = 1
       config.qqqWeight = 0
       config.qldWeight = 0
@@ -824,7 +826,7 @@ describe('simulationEngine - Comprehensive Matrix', () => {
     it('keeps every TWR metric at exactly 0 for 0% cash with monthly withdrawals', () => {
       const config = createCashConfig()
       config.initialCapital = 1000000
-      config.contributionAmount = -2000
+      config.withdrawalAmount = 2000
       const data = generateMarketData(36)
       const result = runBacktest(data, strategyNoRebalance, config, 'CashWithdraw')
 
@@ -852,7 +854,8 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       (flow) => {
         const config = createCashConfig()
         config.initialCapital = 1000000
-        config.contributionAmount = flow
+        config.contributionAmount = Math.max(0, flow)
+        config.withdrawalAmount = Math.max(0, -flow)
         config.cashYieldAnnual = 4
         const data = generateMarketData(121)
         const result = runBacktest(data, strategyNoRebalance, config, 'CashYield')
@@ -1028,8 +1031,8 @@ describe('simulationEngine - Comprehensive Matrix', () => {
     })
 
     it('zeroes NAV and units from the month of a mid-run bankruptcy whatever the reason', () => {
-      const cashConfig = { ...createCashConfig(), initialCapital: 1000, contributionAmount: -400 }
-      const sharesConfig = { ...createQqqConfig(), initialCapital: 1000, contributionAmount: -400 }
+      const cashConfig = { ...createCashConfig(), initialCapital: 1000, withdrawalAmount: 400 }
+      const sharesConfig = { ...createQqqConfig(), initialCapital: 1000, withdrawalAmount: 400 }
       const ltvConfig = enableLeverage(createQqqConfig(), { withdrawValue: 5000, maxLtv: 80 })
       const flat = generateMarketData(6)
       const crash = marketFromPrices([100, 100, 100, 50, 60, 70])

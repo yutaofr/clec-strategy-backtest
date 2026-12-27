@@ -179,6 +179,10 @@ import { yourFunction } from '../yourModule'
 - **NO** direct state mutation in strategies - use spread operator for immutability
 - **NEVER** host execution for builds/tests - Docker mandatory for consistency
 
+## Versions
+
+Every pull request that changes the website raises `version` in `package.json`: the minor number for a new feature, the patch number for a fix or new market data. Add a matching entry to `services/releaseNotes.ts`, translated in `services/i18n.tsx`. The "Version check" workflow (`scripts/checkVersion.mjs`) and `releaseNotes.test.ts` fail otherwise.
+
 ## Key Constraints
 
 - **No `any` types** - use proper TypeScript typing

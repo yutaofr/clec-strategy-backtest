@@ -61,6 +61,7 @@ export const runBenchmarkBacktest = (
     ...benchmark.config,
     initialCapital: benchmark.config.initialCapital || 1,
     contributionAmount: 0,
+    withdrawalAmount: 0,
   })
 
   return {

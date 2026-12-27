@@ -79,9 +79,11 @@ $\text{LTV} = \frac{Debt_t + AccruedInterest_t}{Basis_t}$
 | **No Rebalance**     | DCA contributions are distributed to QQQ/QLD based on fixed weights at $t$. No other trades. |
 | **Yearly Rebalance** | Every January ($m=1$), re-allocate TAV to target weights $\mathbf{w}$.                       |
 
-#### Withdrawals (negative contributions)
+#### Withdrawals
 
-A withdrawal is taken from QQQ, QLD and cash by the contribution weights. What one of them cannot pay comes from cash, then QQQ, then QLD, at the month's closing price. Such a sale is a withdrawal, not a loss: it changes the number of units, not the Unit NAV, and it lowers the year's QLD inflow in the "QLD Profit" below.
+A withdrawal is a fixed amount taken every month, or every January. It never happens in the first month, and it follows any contribution of the same month. Cash pays first; what it cannot pay comes from QQQ, then QLD, sold at the month's closing price. The contribution weights play no part. Such a sale is a withdrawal, not a loss: it changes the number of units, not the Unit NAV, and it lowers the year's QLD inflow in the "QLD Profit" below.
+
+Up to version 1.6 a withdrawal was a negative contribution. `services/profileMigration.ts` converts such profiles when they are read from the browser or an imported file: quarterly amounts become monthly ones, and yearly withdrawals move to January.
 
 ### 3.2 Advanced Strategies
 

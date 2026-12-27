@@ -46,7 +46,7 @@ describe('Negative Cash Bankruptcy', () => {
   it('should trigger bankruptcy when cash balance becomes negative', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
-    config.contributionAmount = -2000 // Withdraw more than available cash
+    config.withdrawalAmount = 2000 // Withdraw more than available cash
     config.contributionIntervalMonths = 1
 
     const data = generateMarketData(2)
@@ -63,7 +63,7 @@ describe('Negative Cash Bankruptcy', () => {
   it('should NOT trigger bankruptcy when cash balance is exactly zero', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
-    config.contributionAmount = -1000 // Withdraw exactly available cash
+    config.withdrawalAmount = 1000 // Withdraw exactly available cash
     config.contributionIntervalMonths = 1
 
     const data = generateMarketData(2)
@@ -73,12 +73,12 @@ describe('Negative Cash Bankruptcy', () => {
     expect(result.history[1].cashBalance).toBe(0)
   })
 
-  it('should survive same-month negative DCA that dips cash negative before January rebalance restores cash >= 0', () => {
+  it('should survive same-month withdrawal that dips cash negative before January rebalance restores cash >= 0', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
     config.qqqWeight = 50
     config.qldWeight = 0
-    config.contributionAmount = -600
+    config.withdrawalAmount = 600
     config.contributionIntervalMonths = 1
     config.contributionQqqWeight = 0
     config.contributionQldWeight = 0
@@ -97,7 +97,7 @@ describe('Negative Cash Bankruptcy', () => {
   it('should report ASSETS_DEPLETED with maxDrawdown = 100 and calmarRatio = -100', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
-    config.contributionAmount = -2000
+    config.withdrawalAmount = 2000
     config.contributionIntervalMonths = 1
 
     const data = generateMarketData(2)
@@ -113,12 +113,12 @@ describe('Negative Cash Bankruptcy', () => {
     expect(result.history[1].shares).toEqual({ QQQ: 0, QLD: 0 })
   })
 
-  it('should report ASSETS_DEPLETED when a stock-weighted withdrawal exceeds everything held', () => {
+  it('should report ASSETS_DEPLETED when a withdrawal from stocks exceeds everything held', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
     config.qqqWeight = 100
     config.qldWeight = 0
-    config.contributionAmount = -1500
+    config.withdrawalAmount = 1500
     config.contributionIntervalMonths = 1
     config.contributionQqqWeight = 100
     config.contributionQldWeight = 0
@@ -139,7 +139,7 @@ describe('Negative Cash Bankruptcy', () => {
   it('should skip leverage borrowing and reset ltv to 0 when leveraged January cash withdrawal exceeds everything held', () => {
     const config = createBaseConfig()
     config.initialCapital = 4000
-    config.contributionAmount = -5000
+    config.withdrawalAmount = 5000
     config.contributionIntervalMonths = 1
     config.qqqWeight = 0
     config.qldWeight = 0
@@ -177,7 +177,7 @@ describe('Negative Cash Bankruptcy', () => {
   it('should skip leverage borrowing and reset ltv to 0 when leveraged January stock withdrawal exceeds everything held', () => {
     const config = createBaseConfig()
     config.initialCapital = 4000
-    config.contributionAmount = -5000
+    config.withdrawalAmount = 5000
     config.contributionIntervalMonths = 1
     config.qqqWeight = 100
     config.qldWeight = 0
@@ -220,7 +220,7 @@ describe('Withdrawals once an asset runs out', () => {
     initialCapital: 1000,
     qqqWeight: 30,
     qldWeight: 40,
-    contributionAmount: -monthlyWithdrawal,
+    withdrawalAmount: monthlyWithdrawal,
   })
   const runMixed = (config: AssetConfig, months: number) =>
     runBacktest(generateMarketData(months), strategyNoRebalance, config, 'Mixed')
@@ -263,28 +263,39 @@ describe('Withdrawals once an asset runs out', () => {
     expect(history[1].shares.QLD).toBeCloseTo(2.5, 12)
   })
 
-  it.each([
-    ['QQQ', 100, 0],
-    ['QLD', 0, 100],
-  ])('falls back on the other assets when %s is sold first', (_, qqq, qld) => {
-    const config = {
-      ...createMixedConfig(500),
-      contributionQqqWeight: qqq,
-      contributionQldWeight: qld,
-    }
-    const result = runMixed(config, 3)
-    expect(result.history[1].totalValue).toBeCloseTo(500, 9)
-    // Cash pays what the first asset could not
-    expect(result.history[1].cashBalance).toBeCloseTo(qqq > 0 ? 100 : 200, 9)
-    expect(result.isBankrupt).toBe(false)
-    expect(result.history[2].totalValue).toBeCloseTo(0, 9)
+  it('ignores the contribution allocation', () => {
+    const plain = runMixed(createMixedConfig(200), 7)
+    const weighted = { contributionQqqWeight: 20, contributionQldWeight: 80 }
+    expect(runMixed({ ...createMixedConfig(200), ...weighted }, 7)).toEqual(plain)
+  })
+
+  it('withdraws yearly amounts in January, but not in the first month', () => {
+    const config = { ...createMixedConfig(100), withdrawalIntervalMonths: 12 }
+    const january = generateMarketData(12)
+    const data = [...january, { ...january[0], date: '2021-01-01' }]
+    const { history } = runBacktest(data, strategyNoRebalance, config, 'Yearly')
+    expect(history[0].totalValue).toBeCloseTo(1000, 9)
+    expect(history[11].totalValue).toBeCloseTo(1000, 9)
+    expect(history[12].cashBalance).toBeCloseTo(200, 9)
+  })
+
+  it('records a contribution and a withdrawal of the same month separately', () => {
+    const config = { ...createMixedConfig(50), contributionAmount: 80, contributionQqqWeight: 100 }
+    const { history } = runMixed(config, 2)
+    expect(history[1].cashBalance).toBeCloseTo(250, 9)
+    expect(history[1].shares.QQQ).toBeCloseTo(3.8, 12)
+    expect(history[1].unitNav).toBeCloseTo(1, 12)
+    const flows = history[1].events.filter(({ type }) => type === 'DEPOSIT' || type === 'WITHDRAW')
+    expect(flows.map(({ type, amount }) => [type, amount])).toEqual([
+      ['DEPOSIT', 80],
+      ['WITHDRAW', -50],
+    ])
   })
 
   it('does not mistake a forced QLD sale for a QLD loss', () => {
     // The plan holds only QLD, which gains 20%. Smart Adjust must then take a third of that profit.
     const config = { ...createBaseConfig(), initialCapital: 1000, qldWeight: 100 }
-    config.contributionAmount = -200
-    config.contributionIntervalMonths = 2
+    config.withdrawalAmount = 100
     const price = (date: string, qld: number): MarketDataRow => ({
       date,
       qqqClose: 100,
@@ -294,7 +305,7 @@ describe('Withdrawals once an asset runs out', () => {
     })
     const data = [price('2020-10-01', 100), price('2020-11-01', 100), price('2020-12-01', 120)]
     const result = runBacktest(data, strategySmart, config, 'Smart')
-    // 1,200 less 200 sold leaves 1,000: a profit of 200, although the value has not changed
-    expect(result.history[2].cashBalance).toBeCloseTo(200 / 3, 9)
+    // 9 shares at 120 less 100 sold leave 980: a profit of 180, although the value has dropped
+    expect(result.history[2].cashBalance).toBeCloseTo(180 / 3, 9)
   })
 })

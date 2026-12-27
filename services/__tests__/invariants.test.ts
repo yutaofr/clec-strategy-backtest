@@ -234,7 +234,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     // ASSETS_DEPLETED bankruptcy
     const negCashConfig = createBaseConfig()
     negCashConfig.initialCapital = 1000
-    negCashConfig.contributionAmount = -2000
+    negCashConfig.withdrawalAmount = 2000
     negCashConfig.contributionIntervalMonths = 1
     negCashConfig.qqqWeight = 0
     negCashConfig.qldWeight = 0
@@ -307,7 +307,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     config.contributionQldWeight = 0
     config.cashYieldAnnual = 0
     config.contributionIntervalMonths = 1
-    config.contributionAmount = -(100 + 5e-7)
+    config.withdrawalAmount = 100 + 5e-7
 
     const result = runBacktest(data, strategyNoRebalance, config, 'CashDustClamp')
     expect(result.isBankrupt).toBe(false)
@@ -334,7 +334,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     )
   })
 
-  it('accepts cash paying the last dust of a share sale at high Close price but still flags larger gaps', () => {
+  it('accepts QLD paying the last dust of a share sale at high Close price but still flags larger gaps', () => {
     const data: MarketDataRow[] = [
       { date: '2020-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
       { date: '2020-02-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
@@ -342,12 +342,12 @@ describe('invariants auditor - negative & tampering tests', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
     config.qqqWeight = 50
-    config.qldWeight = 0
+    config.qldWeight = 50
     config.contributionQqqWeight = 100
     config.contributionQldWeight = 0
     config.cashYieldAnnual = 0
     config.contributionIntervalMonths = 1
-    config.contributionAmount = -(500 + 500 * 5e-7)
+    config.withdrawalAmount = 500 + 500 * 5e-7
 
     const result = runBacktest(data, strategyNoRebalance, config, 'ShareDustClamp')
     expect(result.isBankrupt).toBe(false)
@@ -374,7 +374,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     )
   })
 
-  it('passes leveraged PERCENT withdrawal in a month when cash pays the last dust of a share sale', () => {
+  it('passes leveraged PERCENT withdrawal in a month when QLD pays the last dust of a share sale', () => {
     const data: MarketDataRow[] = [
       { date: '2020-12-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
       { date: '2021-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
@@ -382,12 +382,12 @@ describe('invariants auditor - negative & tampering tests', () => {
     const config = createBaseConfig()
     config.initialCapital = 1000
     config.qqqWeight = 50
-    config.qldWeight = 0
+    config.qldWeight = 50
     config.contributionQqqWeight = 100
     config.contributionQldWeight = 0
     config.cashYieldAnnual = 0
     config.contributionIntervalMonths = 1
-    config.contributionAmount = -(500 + 500 * 5e-7)
+    config.withdrawalAmount = 500 + 500 * 5e-7
     config.leverage.enabled = true
     config.leverage.interestRate = 0
     config.leverage.withdrawType = 'PERCENT'
@@ -398,7 +398,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     const result = runBacktest(data, strategyNoRebalance, config, 'LeveragedShareDust')
     expect(result.isBankrupt).toBe(false)
     expect(result.history[1].shares.QQQ).toBe(0)
-    // Cash pays the 0.00025 that the shares could not: 100 + 10% of 499.99975
+    // QLD pays the 0.00025 that the shares could not: 100 + 10% of 499.99975
     expect(result.history[1].debtBalance).toBeCloseTo(149.999975, 9)
     expect(auditSimulationResult(data, config, result)).toEqual([])
 

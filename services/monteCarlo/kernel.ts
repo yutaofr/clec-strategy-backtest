@@ -84,6 +84,9 @@ export const isSimulatedContributionMonth = (month: number, config: AssetConfig)
   return month % interval === 0
 }
 
+export const isSimulatedWithdrawalMonth = (month: number, config: AssetConfig): boolean =>
+  month > 0 && (config.withdrawalIntervalMonths !== 12 || month % 12 === 0)
+
 /**
  * Runs one plan over one price path, starting in January.
  * Writes each year-end balance to `yearly[offset + year * stride]`; after bankruptcy nothing more
@@ -150,61 +153,58 @@ export const runPath = (
     const preFlowEquity = qqq * qqqClose + qld * qldClose + cash - (debt + accrued)
 
     // 2. Deposits, withdrawals and strategy trades
-    let flow = 0
+    let contribution = 0
+    let withdrawal = 0
     if (month === 0) {
-      flow = config.initialCapital
-      qqq = (flow * initialWeights.qqq) / qqqClose
-      qld = (flow * initialWeights.qld) / qldClose
-      cash = flow * initialWeights.cash
+      contribution = config.initialCapital
+      qqq = (contribution * initialWeights.qqq) / qqqClose
+      qld = (contribution * initialWeights.qld) / qldClose
+      cash = contribution * initialWeights.cash
       yearStartQld = qld * qldClose
     } else {
       if (calendarMonth === 0) {
         yearStartQld = lastQldValue
         yearInflow = 0
       }
+      const qldBefore = qld
       if (isSimulatedContributionMonth(month, config)) {
-        flow = config.contributionAmount
-        const qldFlow = flow * contributionWeights.qld
-        const qldBefore = qld
-        qqq += (flow * contributionWeights.qqq) / qqqClose
-        qld += qldFlow / qldClose
-        cash += flow * contributionWeights.cash
+        contribution = config.contributionAmount
+        qqq += (contribution * contributionWeights.qqq) / qqqClose
+        qld += (contribution * contributionWeights.qld) / qldClose
+        cash += contribution * contributionWeights.cash
+      }
+      if (isSimulatedWithdrawalMonth(month, config)) {
+        withdrawal = config.withdrawalAmount ?? 0
+        cash -= withdrawal
 
-        // What one asset cannot pay comes from cash, then QQQ, then QLD
-        if (flow < 0) {
-          if (cash < 0 || qqq < 0 || qld < 0) {
-            let shortfall =
-              Math.max(0, -cash) + Math.max(0, -qqq) * qqqClose + Math.max(0, -qld) * qldClose
+        // What cash cannot pay comes from QQQ, then QLD
+        if (cash < 0) {
+          let shortfall = -cash
+          cash = 0
 
-            const cashUsed = Math.min(Math.max(0, cash), shortfall)
-            cash = Math.max(0, cash) - cashUsed
-            shortfall -= cashUsed
-
-            const qqqValue = Math.max(0, qqq) * qqqClose
-            if (qqqValue <= shortfall) {
-              shortfall -= qqqValue
-              qqq = 0
-            } else {
-              qqq -= shortfall / qqqClose
-              shortfall = 0
-            }
-
-            const qldValue = Math.max(0, qld) * qldClose
-            if (qldValue <= shortfall) {
-              shortfall -= qldValue
-              qld = 0
-            } else {
-              qld -= shortfall / qldClose
-              shortfall = 0
-            }
-
-            if (shortfall > 0) cash = -shortfall
+          const qqqValue = qqq * qqqClose
+          if (qqqValue <= shortfall) {
+            shortfall -= qqqValue
+            qqq = 0
+          } else {
+            qqq -= shortfall / qqqClose
+            shortfall = 0
           }
-          yearInflow += (qld - qldBefore) * qldClose
-        } else {
-          yearInflow += qldFlow
+
+          const qldValue = qld * qldClose
+          if (qldValue <= shortfall) {
+            shortfall -= qldValue
+            qld = 0
+          } else {
+            qld -= shortfall / qldClose
+            shortfall = 0
+          }
+
+          if (shortfall > 0) cash = -shortfall
         }
       }
+      yearInflow +=
+        withdrawal > 0 ? (qld - qldBefore) * qldClose : contribution * contributionWeights.qld
     }
 
     if (strategyType === 'REBALANCE') {
@@ -245,7 +245,7 @@ export const runPath = (
       lastQldValue = qld * qldClose
     }
 
-    if (flow > 0) invested += flow
+    invested += contribution
 
     // 2b. Nothing was left to pay the withdrawal with
     if (Math.min(cash, qqq, qld) < -ACCOUNTING_EPSILON) {
@@ -257,7 +257,7 @@ export const runPath = (
     }
 
     // A withdrawal that empties the account was never paid out in full, so it does not count
-    if (flow < 0 && bankruptcyReason === null) withdrawn -= flow
+    if (bankruptcyReason === null) withdrawn += withdrawal
 
     // 3. Pledged borrowing at close, solvency at the month's low
     if (leverage.enabled && bankruptcyReason === null) {
