@@ -2,22 +2,6 @@ import React, { useMemo, useState } from 'react'
 import { clsx } from 'clsx'
 import { SimulationResult } from '../types'
 import {
-  ComposedChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  Legend,
-  BarChart,
-  Bar,
-  ReferenceArea,
-  ReferenceLine,
-} from 'recharts'
-import {
   TrendingUp,
   Percent,
   Activity,
@@ -41,6 +25,8 @@ import { calculateAnnualReturns, computeDrawdownSeries } from '../services/finan
 import { BenchmarkDepletionNote } from './BenchmarkDepletionNote'
 import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
+import { ChartFrame } from './charts/ChartFrame'
+import { useCharts } from './charts/useCharts'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
 import { RiskReturnCard } from './riskReturn/RiskReturnCard'
@@ -83,6 +69,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   backtestEndMonth,
 }) => {
   const { t } = useTranslation()
+  const charts = useCharts()
   const isLargeSet = results.length > 50
 
   const chartResults = useMemo(() => {
@@ -324,6 +311,9 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     }
   }
 
+  // The PDF captures the charts, so it needs them on the page
+  const canExportPdf = !isGeneratingReport && typeof charts !== 'string'
+
   if (!results || results.length === 0) return null
 
   const unitNavResults = getUnitNavRankable(safeResults)
@@ -392,10 +382,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <button
             type="button"
             onClick={handleDownloadReport}
-            disabled={isGeneratingReport}
+            disabled={!canExportPdf}
             className={clsx(
               'inline-flex items-center gap-2 h-9 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150',
-              isGeneratingReport
+              !canExportPdf
                 ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
                 : 'bg-blue-700 text-white hover:bg-blue-800 shadow-sm',
             )}
@@ -455,51 +445,53 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('drawdownBasisSubtitle')}</p>
         </div>
         <div style={{ height: `${calculateChartHeight(340)}px` }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={drawdownData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis
-                dataKey="date"
-                tick={axisTickStyle}
-                tickFormatter={(val) => val.substring(0, 4)}
-                axisLine={{ stroke: '#E2E8F0' }}
-                tickLine={false}
-                minTickGap={24}
-              />
-              <YAxis
-                tick={axisTickStyle}
-                axisLine={false}
-                tickLine={false}
-                width={48}
-                unit="%"
-                domain={[
-                  (dataMin: number) =>
-                    Math.max(-100, -getCleanAxisConfig(0, Math.abs(dataMin)).maxBound),
-                  0,
-                ]}
-                ticks={drawdownTicks}
-                interval={0}
-              />
-              <Tooltip content={<ChartTooltip formatType="percent" />} />
-              <Legend wrapperStyle={legendStyle} iconType="plainline" />
-              {chartResults.map((res) => {
-                const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
-                return (
-                  <Line
-                    key={res.strategyName}
-                    type="monotone"
-                    dataKey={res.strategyName}
-                    stroke={isBenchmark ? '#94A3B8' : res.color}
-                    strokeWidth={isBenchmark ? 1.5 : 2.2}
-                    strokeDasharray={isBenchmark ? '5 4' : undefined}
-                    dot={false}
-                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                    isAnimationActive={!isLargeSet}
-                  />
-                )
-              })}
-            </LineChart>
-          </ResponsiveContainer>
+          <ChartFrame>
+            {({ CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis }) => (
+              <LineChart data={drawdownData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <XAxis
+                  dataKey="date"
+                  tick={axisTickStyle}
+                  tickFormatter={(val) => val.substring(0, 4)}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickLine={false}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={axisTickStyle}
+                  axisLine={false}
+                  tickLine={false}
+                  width={48}
+                  unit="%"
+                  domain={[
+                    (dataMin: number) =>
+                      Math.max(-100, -getCleanAxisConfig(0, Math.abs(dataMin)).maxBound),
+                    0,
+                  ]}
+                  ticks={drawdownTicks}
+                  interval={0}
+                />
+                <Tooltip content={<ChartTooltip formatType="percent" />} />
+                <Legend wrapperStyle={legendStyle} iconType="plainline" />
+                {chartResults.map((res) => {
+                  const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
+                  return (
+                    <Line
+                      key={res.strategyName}
+                      type="monotone"
+                      dataKey={res.strategyName}
+                      stroke={isBenchmark ? '#94A3B8' : res.color}
+                      strokeWidth={isBenchmark ? 1.5 : 2.2}
+                      strokeDasharray={isBenchmark ? '5 4' : undefined}
+                      dot={false}
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                      isAnimationActive={!isLargeSet}
+                    />
+                  )
+                })}
+              </LineChart>
+            )}
+          </ChartFrame>
         </div>
       </div>
 
@@ -523,56 +515,58 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
               <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('ltvChartDesc')}</p>
             </div>
             <div style={{ height: `${calculateChartHeight(300)}px` }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={ltvData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                  <XAxis
-                    dataKey="date"
-                    tick={axisTickStyle}
-                    tickFormatter={(val) => val.substring(0, 4)}
-                    axisLine={{ stroke: '#E2E8F0' }}
-                    tickLine={false}
-                    minTickGap={24}
-                  />
-                  <YAxis
-                    tick={axisTickStyle}
-                    axisLine={false}
-                    tickLine={false}
-                    width={48}
-                    unit="%"
-                    domain={[
-                      0,
-                      (dataMax: number) =>
-                        Math.min(100, getCleanAxisConfig(0, Math.max(10, dataMax), 5).maxBound),
-                    ]}
-                    ticks={(() => {
-                      const dataMax = results.reduce(
-                        (max, res) => Math.max(max, ...res.history.map((h) => h.ltv)),
-                        0,
-                      )
-                      const config = getCleanAxisConfig(0, Math.max(10, dataMax), 5)
-                      return config.ticks.filter((tickVal) => tickVal <= 100)
-                    })()}
-                    interval={0}
-                    allowDataOverflow={false}
-                  />
-                  <Tooltip content={<ChartTooltip formatType="percent" />} />
-                  <Legend wrapperStyle={legendStyle} iconType="circle" />
-                  {chartResults.map((res) => (
-                    <Line
-                      key={res.strategyName}
-                      type="monotone"
-                      dataKey={res.strategyName}
-                      stroke={res.color}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                      name={`${res.strategyName} LTV`}
-                      isAnimationActive={!isLargeSet}
+              <ChartFrame>
+                {({ CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis }) => (
+                  <LineChart data={ltvData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                    <XAxis
+                      dataKey="date"
+                      tick={axisTickStyle}
+                      tickFormatter={(val) => val.substring(0, 4)}
+                      axisLine={{ stroke: '#E2E8F0' }}
+                      tickLine={false}
+                      minTickGap={24}
                     />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
+                    <YAxis
+                      tick={axisTickStyle}
+                      axisLine={false}
+                      tickLine={false}
+                      width={48}
+                      unit="%"
+                      domain={[
+                        0,
+                        (dataMax: number) =>
+                          Math.min(100, getCleanAxisConfig(0, Math.max(10, dataMax), 5).maxBound),
+                      ]}
+                      ticks={(() => {
+                        const dataMax = results.reduce(
+                          (max, res) => Math.max(max, ...res.history.map((h) => h.ltv)),
+                          0,
+                        )
+                        const config = getCleanAxisConfig(0, Math.max(10, dataMax), 5)
+                        return config.ticks.filter((tickVal) => tickVal <= 100)
+                      })()}
+                      interval={0}
+                      allowDataOverflow={false}
+                    />
+                    <Tooltip content={<ChartTooltip formatType="percent" />} />
+                    <Legend wrapperStyle={legendStyle} iconType="circle" />
+                    {chartResults.map((res) => (
+                      <Line
+                        key={res.strategyName}
+                        type="monotone"
+                        dataKey={res.strategyName}
+                        stroke={res.color}
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                        name={`${res.strategyName} LTV`}
+                        isAnimationActive={!isLargeSet}
+                      />
+                    ))}
+                  </LineChart>
+                )}
+              </ChartFrame>
             </div>
           </div>
         )}
@@ -589,57 +583,68 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('betaChartDesc')}</p>
           </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={betaData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="date"
-                  tick={axisTickStyle}
-                  tickFormatter={(val) => val.substring(0, 4)}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  tickLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  tick={axisTickStyle}
-                  axisLine={false}
-                  tickLine={false}
-                  width={44}
-                  domain={[
-                    0,
-                    (dataMax: number) => getCleanAxisConfig(0, Math.max(1, dataMax), 5).maxBound,
-                  ]}
-                  ticks={(() => {
-                    const dataMax = results.reduce(
-                      (max, res) => Math.max(max, ...res.history.map((h) => h.beta)),
+            <ChartFrame>
+              {({
+                CartesianGrid,
+                Legend,
+                Line,
+                LineChart,
+                ReferenceLine,
+                Tooltip,
+                XAxis,
+                YAxis,
+              }) => (
+                <LineChart data={betaData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="date"
+                    tick={axisTickStyle}
+                    tickFormatter={(val) => val.substring(0, 4)}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    tickLine={false}
+                    minTickGap={24}
+                  />
+                  <YAxis
+                    tick={axisTickStyle}
+                    axisLine={false}
+                    tickLine={false}
+                    width={44}
+                    domain={[
                       0,
+                      (dataMax: number) => getCleanAxisConfig(0, Math.max(1, dataMax), 5).maxBound,
+                    ]}
+                    ticks={(() => {
+                      const dataMax = results.reduce(
+                        (max, res) => Math.max(max, ...res.history.map((h) => h.beta)),
+                        0,
+                      )
+                      return getCleanAxisConfig(0, Math.max(1, dataMax), 5).ticks
+                    })()}
+                    interval={0}
+                  />
+                  <ReferenceLine y={1} stroke="#CBD5E1" strokeDasharray="4 4" />
+                  <Tooltip content={<ChartTooltip formatType="number" />} />
+                  <Legend wrapperStyle={legendStyle} iconType="plainline" />
+                  {chartResults.map((res) => {
+                    const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
+                    return (
+                      <Line
+                        key={res.strategyName}
+                        type="monotone"
+                        dataKey={res.strategyName}
+                        stroke={isBenchmark ? '#94A3B8' : res.color}
+                        strokeWidth={isBenchmark ? 1.5 : 2}
+                        strokeDasharray={isBenchmark ? '5 4' : undefined}
+                        dot={false}
+                        activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                        name={`${res.strategyName} Beta`}
+                        isAnimationActive={!isLargeSet}
+                      />
                     )
-                    return getCleanAxisConfig(0, Math.max(1, dataMax), 5).ticks
-                  })()}
-                  interval={0}
-                />
-                <ReferenceLine y={1} stroke="#CBD5E1" strokeDasharray="4 4" />
-                <Tooltip content={<ChartTooltip formatType="number" />} />
-                <Legend wrapperStyle={legendStyle} iconType="plainline" />
-                {chartResults.map((res) => {
-                  const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
-                  return (
-                    <Line
-                      key={res.strategyName}
-                      type="monotone"
-                      dataKey={res.strategyName}
-                      stroke={isBenchmark ? '#94A3B8' : res.color}
-                      strokeWidth={isBenchmark ? 1.5 : 2}
-                      strokeDasharray={isBenchmark ? '5 4' : undefined}
-                      dot={false}
-                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                      name={`${res.strategyName} Beta`}
-                      isAnimationActive={!isLargeSet}
-                    />
-                  )
-                })}
-              </LineChart>
-            </ResponsiveContainer>
+                  })}
+                </LineChart>
+              )}
+            </ChartFrame>
           </div>
         </div>
 
@@ -669,68 +674,70 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     </h4>
                   </div>
                   <div className="h-[200px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart
-                        data={data}
-                        margin={{ top: 4, right: 4, left: -12, bottom: 0 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis
-                          dataKey="date"
-                          tick={{ fontSize: 10, fill: '#64748B' }}
-                          tickFormatter={(val) => val.substring(0, 4)}
-                          axisLine={{ stroke: '#E2E8F0' }}
-                          tickLine={false}
-                          minTickGap={45}
-                        />
-                        <YAxis
-                          yAxisId="left"
-                          tick={{ fontSize: 10, fill: '#64748B' }}
-                          axisLine={false}
-                          tickLine={false}
-                          unit="%"
-                        />
-                        <YAxis
-                          yAxisId="right"
-                          orientation="right"
-                          tick={{ fontSize: 10, fill: '#059669' }}
-                          axisLine={false}
-                          tickLine={false}
-                          width={46}
-                          tickFormatter={formatCompactCurrencyTick}
-                        />
-                        <Tooltip content={<ChartTooltip formatType="auto" />} />
-                        <Area
-                          yAxisId="left"
-                          type="monotone"
-                          dataKey="equityPct"
-                          stackId="1"
-                          stroke={res.color}
-                          fill={res.color}
-                          fillOpacity={0.38}
-                          name={t('equityPct')}
-                        />
-                        <Area
-                          yAxisId="left"
-                          type="monotone"
-                          dataKey="cashPct"
-                          stackId="1"
-                          stroke="#059669"
-                          fill="#10B981"
-                          fillOpacity={0.42}
-                          name={t('cashPct')}
-                        />
-                        <Line
-                          yAxisId="right"
-                          type="monotone"
-                          dataKey="cashAmount"
-                          stroke="#047857"
-                          strokeWidth={2}
-                          dot={false}
-                          name={t('cashAmount')}
-                        />
-                      </ComposedChart>
-                    </ResponsiveContainer>
+                    <ChartFrame>
+                      {({ Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis }) => (
+                        <ComposedChart
+                          data={data}
+                          margin={{ top: 4, right: 4, left: -12, bottom: 0 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                          <XAxis
+                            dataKey="date"
+                            tick={{ fontSize: 10, fill: '#64748B' }}
+                            tickFormatter={(val) => val.substring(0, 4)}
+                            axisLine={{ stroke: '#E2E8F0' }}
+                            tickLine={false}
+                            minTickGap={45}
+                          />
+                          <YAxis
+                            yAxisId="left"
+                            tick={{ fontSize: 10, fill: '#64748B' }}
+                            axisLine={false}
+                            tickLine={false}
+                            unit="%"
+                          />
+                          <YAxis
+                            yAxisId="right"
+                            orientation="right"
+                            tick={{ fontSize: 10, fill: '#059669' }}
+                            axisLine={false}
+                            tickLine={false}
+                            width={46}
+                            tickFormatter={formatCompactCurrencyTick}
+                          />
+                          <Tooltip content={<ChartTooltip formatType="auto" />} />
+                          <Area
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="equityPct"
+                            stackId="1"
+                            stroke={res.color}
+                            fill={res.color}
+                            fillOpacity={0.38}
+                            name={t('equityPct')}
+                          />
+                          <Area
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="cashPct"
+                            stackId="1"
+                            stroke="#059669"
+                            fill="#10B981"
+                            fillOpacity={0.42}
+                            name={t('cashPct')}
+                          />
+                          <Line
+                            yAxisId="right"
+                            type="monotone"
+                            dataKey="cashAmount"
+                            stroke="#047857"
+                            strokeWidth={2}
+                            dot={false}
+                            name={t('cashAmount')}
+                          />
+                        </ComposedChart>
+                      )}
+                    </ChartFrame>
                   </div>
                 </div>
               ))}
@@ -749,30 +756,41 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             </p>
           </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={annualReturnsData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="year"
-                  tick={axisTickStyle}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  tickLine={false}
-                />
-                <YAxis tick={axisTickStyle} axisLine={false} tickLine={false} width={48} unit="%" />
-                <ReferenceLine y={0} stroke="#CBD5E1" strokeWidth={1.2} />
-                <Tooltip content={<ChartTooltip formatType="percent" />} />
-                <Legend wrapperStyle={legendStyle} iconType="circle" />
-                {chartResults.map((res) => (
-                  <Bar
-                    key={res.strategyName}
-                    dataKey={res.strategyName}
-                    fill={res.color}
-                    radius={[4, 4, 0, 0]}
-                    isAnimationActive={!isLargeSet}
+            <ChartFrame>
+              {({ Bar, BarChart, CartesianGrid, Legend, ReferenceLine, Tooltip, XAxis, YAxis }) => (
+                <BarChart
+                  data={annualReturnsData}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="year"
+                    tick={axisTickStyle}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    tickLine={false}
                   />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
+                  <YAxis
+                    tick={axisTickStyle}
+                    axisLine={false}
+                    tickLine={false}
+                    width={48}
+                    unit="%"
+                  />
+                  <ReferenceLine y={0} stroke="#CBD5E1" strokeWidth={1.2} />
+                  <Tooltip content={<ChartTooltip formatType="percent" />} />
+                  <Legend wrapperStyle={legendStyle} iconType="circle" />
+                  {chartResults.map((res) => (
+                    <Bar
+                      key={res.strategyName}
+                      dataKey={res.strategyName}
+                      fill={res.color}
+                      radius={[4, 4, 0, 0]}
+                      isAnimationActive={!isLargeSet}
+                    />
+                  ))}
+                </BarChart>
+              )}
+            </ChartFrame>
           </div>
         </div>
 
@@ -892,89 +910,102 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           </div>
 
           <div style={{ height: `${calculateChartHeight(400)}px` }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={visibleChartData}
-                margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                onMouseDown={(e: any) => e && setRefAreaLeft(e.activeLabel || null)}
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                onMouseMove={(e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null)}
-                onMouseUp={handleZoom}
-                {...({
+            <ChartFrame>
+              {({
+                CartesianGrid,
+                Legend,
+                Line,
+                LineChart,
+                ReferenceArea,
+                Tooltip,
+                XAxis,
+                YAxis,
+              }) => (
+                <LineChart
+                  data={visibleChartData}
+                  margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  onTouchStart: (e: any) => e && setRefAreaLeft(e.activeLabel || null),
+                  onMouseDown={(e: any) => e && setRefAreaLeft(e.activeLabel || null)}
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  onTouchMove: (e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null),
-                  onTouchEnd: handleZoom,
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                } as any)}
-                style={{ cursor: isSelectionMode ? 'crosshair' : 'default' }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="date"
-                  tick={axisTickStyle}
-                  tickFormatter={(val) => val.substring(0, 4)}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  tickLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  tick={axisTickStyle}
-                  axisLine={false}
-                  tickLine={false}
-                  width={62}
-                  tickFormatter={(val: number) =>
-                    growthMode === 'nav'
-                      ? formatUnitNavTick(val, currentGrowthConfig.step)
-                      : formatCompactCurrencyTick(val)
-                  }
-                  domain={[currentGrowthConfig.minBound, currentGrowthConfig.maxBound]}
-                  ticks={currentGrowthConfig.ticks}
-                  interval={0}
-                  allowDataOverflow={true}
-                />
-                <Tooltip
-                  content={<ChartTooltip formatType={growthMode === 'nav' ? 'nav' : 'currency'} />}
-                />
-                <Legend wrapperStyle={legendStyle} />
-                <Line
-                  dataKey="_yAnchor"
-                  stroke="none"
-                  dot={false}
-                  activeDot={false}
-                  legendType="none"
-                  connectNulls
-                />
-                {refAreaLeft && refAreaRight && (
-                  <ReferenceArea
-                    x1={refAreaLeft}
-                    x2={refAreaRight}
-                    strokeOpacity={0.35}
-                    fill="#2563EB"
-                    fillOpacity={0.1}
+                  onMouseMove={(e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null)}
+                  onMouseUp={handleZoom}
+                  {...({
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    onTouchStart: (e: any) => e && setRefAreaLeft(e.activeLabel || null),
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    onTouchMove: (e: any) => refAreaLeft && setRefAreaRight(e.activeLabel || null),
+                    onTouchEnd: handleZoom,
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  } as any)}
+                  style={{ cursor: isSelectionMode ? 'crosshair' : 'default' }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="date"
+                    tick={axisTickStyle}
+                    tickFormatter={(val) => val.substring(0, 4)}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    tickLine={false}
+                    minTickGap={24}
                   />
-                )}
-                {chartResults.map((res) => {
-                  const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
-                  return (
-                    <Line
-                      key={res.strategyName}
-                      type="monotone"
-                      dataKey={res.strategyName}
-                      legendType="plainline"
-                      stroke={isBenchmark ? '#94A3B8' : res.color}
-                      strokeWidth={isBenchmark ? 1.5 : 2.2}
-                      strokeDasharray={isBenchmark ? '5 4' : undefined}
-                      dot={false}
-                      activeDot={{ r: 4, strokeWidth: 2, stroke: '#FFFFFF' }}
-                      isAnimationActive={!isLargeSet}
+                  <YAxis
+                    tick={axisTickStyle}
+                    axisLine={false}
+                    tickLine={false}
+                    width={62}
+                    tickFormatter={(val: number) =>
+                      growthMode === 'nav'
+                        ? formatUnitNavTick(val, currentGrowthConfig.step)
+                        : formatCompactCurrencyTick(val)
+                    }
+                    domain={[currentGrowthConfig.minBound, currentGrowthConfig.maxBound]}
+                    ticks={currentGrowthConfig.ticks}
+                    interval={0}
+                    allowDataOverflow={true}
+                  />
+                  <Tooltip
+                    content={
+                      <ChartTooltip formatType={growthMode === 'nav' ? 'nav' : 'currency'} />
+                    }
+                  />
+                  <Legend wrapperStyle={legendStyle} />
+                  <Line
+                    dataKey="_yAnchor"
+                    stroke="none"
+                    dot={false}
+                    activeDot={false}
+                    legendType="none"
+                    connectNulls
+                  />
+                  {refAreaLeft && refAreaRight && (
+                    <ReferenceArea
+                      x1={refAreaLeft}
+                      x2={refAreaRight}
+                      strokeOpacity={0.35}
+                      fill="#2563EB"
+                      fillOpacity={0.1}
                     />
-                  )
-                })}
-              </LineChart>
-            </ResponsiveContainer>
+                  )}
+                  {chartResults.map((res) => {
+                    const isBenchmark = res.strategyName.toLowerCase().includes('benchmark')
+                    return (
+                      <Line
+                        key={res.strategyName}
+                        type="monotone"
+                        dataKey={res.strategyName}
+                        legendType="plainline"
+                        stroke={isBenchmark ? '#94A3B8' : res.color}
+                        strokeWidth={isBenchmark ? 1.5 : 2.2}
+                        strokeDasharray={isBenchmark ? '5 4' : undefined}
+                        dot={false}
+                        activeDot={{ r: 4, strokeWidth: 2, stroke: '#FFFFFF' }}
+                        isAnimationActive={!isLargeSet}
+                      />
+                    )
+                  })}
+                </LineChart>
+              )}
+            </ChartFrame>
           </div>
 
           {isLargeSet && (

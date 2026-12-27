@@ -1,14 +1,4 @@
 import React, { useMemo } from 'react'
-import {
-  Area,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { useTranslation } from '../../services/i18n'
 import {
   AXIS_TICK_STYLE,
@@ -17,6 +7,7 @@ import {
   formatShortCurrency,
 } from '../../services/monteCarlo/chart'
 import { PlanSummary } from '../../services/monteCarlo/types'
+import { ChartFrame } from '../charts/ChartFrame'
 import { YearTooltip } from './YearTooltip'
 
 interface BalanceTooltipProps {
@@ -62,64 +53,66 @@ export const BalanceRangeChart: React.FC<{ summary: PlanSummary }> = ({ summary 
   return (
     <div data-testid="mc-chart">
       <div className="h-[300px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={chart.rows} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-            <XAxis
-              dataKey="year"
-              tick={AXIS_TICK_STYLE}
-              axisLine={{ stroke: '#E2E8F0' }}
-              tickLine={false}
-              minTickGap={16}
-            />
-            <YAxis
-              scale="log"
-              domain={chart.domain}
-              ticks={chart.ticks}
-              interval={0}
-              allowDataOverflow
-              tick={AXIS_TICK_STYLE}
-              tickFormatter={(value: number) =>
-                chart.floorIsZero && value === chart.ticks[0] ? '$0' : formatShortCurrency(value)
-              }
-              axisLine={false}
-              tickLine={false}
-              width={56}
-            />
-            <Tooltip content={<BalanceTooltip />} />
-            <Area
-              dataKey="outer"
-              stroke="none"
-              fill={color}
-              fillOpacity={0.14}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-            <Area
-              dataKey="inner"
-              stroke="none"
-              fill={color}
-              fillOpacity={0.24}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-            <Line
-              dataKey="median"
-              stroke={color}
-              strokeWidth={2.5}
-              dot={false}
-              isAnimationActive={false}
-            />
-            <Line
-              dataKey="invested"
-              stroke="#475569"
-              strokeWidth={1.5}
-              strokeDasharray="5 4"
-              dot={false}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
+        <ChartFrame>
+          {({ Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis }) => (
+            <ComposedChart data={chart.rows} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+              <XAxis
+                dataKey="year"
+                tick={AXIS_TICK_STYLE}
+                axisLine={{ stroke: '#E2E8F0' }}
+                tickLine={false}
+                minTickGap={16}
+              />
+              <YAxis
+                scale="log"
+                domain={chart.domain}
+                ticks={chart.ticks}
+                interval={0}
+                allowDataOverflow
+                tick={AXIS_TICK_STYLE}
+                tickFormatter={(value: number) =>
+                  chart.floorIsZero && value === chart.ticks[0] ? '$0' : formatShortCurrency(value)
+                }
+                axisLine={false}
+                tickLine={false}
+                width={56}
+              />
+              <Tooltip content={<BalanceTooltip />} />
+              <Area
+                dataKey="outer"
+                stroke="none"
+                fill={color}
+                fillOpacity={0.14}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+              <Area
+                dataKey="inner"
+                stroke="none"
+                fill={color}
+                fillOpacity={0.24}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+              <Line
+                dataKey="median"
+                stroke={color}
+                strokeWidth={2.5}
+                dot={false}
+                isAnimationActive={false}
+              />
+              <Line
+                dataKey="invested"
+                stroke="#475569"
+                strokeWidth={1.5}
+                strokeDasharray="5 4"
+                dot={false}
+                isAnimationActive={false}
+              />
+            </ComposedChart>
+          )}
+        </ChartFrame>
       </div>
       <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 pt-3 text-xs text-slate-600">
         <LegendItem label={t('mc_legend_outer')}>

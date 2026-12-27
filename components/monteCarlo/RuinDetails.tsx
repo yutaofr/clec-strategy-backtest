@@ -1,18 +1,10 @@
 import React, { useMemo } from 'react'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { ShieldCheck } from 'lucide-react'
 import { BankruptcyReason } from '../../types'
 import { useTranslation } from '../../services/i18n'
 import { AXIS_TICK_STYLE, buildRuinChart, formatProbability } from '../../services/monteCarlo/chart'
 import { MONTE_CARLO_PATHS, PlanSummary, RuinSummary } from '../../services/monteCarlo/types'
+import { ChartFrame } from '../charts/ChartFrame'
 import { YearRange } from './YearRange'
 import { YearTooltip } from './YearTooltip'
 
@@ -50,37 +42,39 @@ const RuinChart: React.FC<{ ruin: RuinSummary; color: string }> = ({ ruin, color
   const chart = useMemo(() => buildRuinChart(ruin), [ruin])
   return (
     <div className="h-[220px]" data-testid="mc-ruin-chart">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chart.rows} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-          <XAxis
-            dataKey="year"
-            tick={AXIS_TICK_STYLE}
-            axisLine={{ stroke: '#E2E8F0' }}
-            tickLine={false}
-            minTickGap={16}
-          />
-          <YAxis
-            domain={chart.domain}
-            ticks={chart.ticks}
-            interval={0}
-            tick={AXIS_TICK_STYLE}
-            axisLine={false}
-            tickLine={false}
-            width={56}
-            unit="%"
-          />
-          <Tooltip content={<RuinTooltip />} />
-          <Area
-            dataKey="ruined"
-            stroke={color}
-            strokeWidth={2.5}
-            fill={color}
-            fillOpacity={0.14}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+      <ChartFrame>
+        {({ Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis }) => (
+          <AreaChart data={chart.rows} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <XAxis
+              dataKey="year"
+              tick={AXIS_TICK_STYLE}
+              axisLine={{ stroke: '#E2E8F0' }}
+              tickLine={false}
+              minTickGap={16}
+            />
+            <YAxis
+              domain={chart.domain}
+              ticks={chart.ticks}
+              interval={0}
+              tick={AXIS_TICK_STYLE}
+              axisLine={false}
+              tickLine={false}
+              width={56}
+              unit="%"
+            />
+            <Tooltip content={<RuinTooltip />} />
+            <Area
+              dataKey="ruined"
+              stroke={color}
+              strokeWidth={2.5}
+              fill={color}
+              fillOpacity={0.14}
+              isAnimationActive={false}
+            />
+          </AreaChart>
+        )}
+      </ChartFrame>
     </div>
   )
 }

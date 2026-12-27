@@ -289,6 +289,9 @@ const MainApp = () => {
 
       setIsCalculating(true)
 
+      // A manual run shows its progress overlay first; the opening run has nothing to wait for
+      const delay = source === 'manual' ? 100 : 0
+
       setTimeout(() => {
         const newResults: SimulationResult[] = []
 
@@ -319,7 +322,7 @@ const MainApp = () => {
         if (window.innerWidth < 1024) {
           setSidebarOpen(false)
         }
-      }, 100)
+      }, delay)
     },
     [
       profiles,
