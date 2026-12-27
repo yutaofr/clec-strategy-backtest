@@ -152,6 +152,8 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: 'Yearly withdrawals happen every January.',
     releaseNotes: 'What’s new',
     openReleaseNotes: 'See what changed in each version',
+    rel_1_7_1_cash_chart:
+      'The cash chart now shows stocks and cash as shares of total assets, so stocks no longer drop below 0% when you borrow. The loan has its own line.',
     rel_1_7_0_field:
       'Withdrawals now have their own amount, monthly or yearly (every January). Contributions no longer accept negative amounts.',
     rel_1_7_0_order:
@@ -240,10 +242,12 @@ export const dictionaries: Record<Language, Translations> = {
     portfolioGrowth: 'Portfolio Growth (Account Net Equity)',
     historicalDrawdown: 'Historical Drawdown',
     cashAllocationAnalysis: 'Cash Allocation Analysis',
-    cashAnalysisDesc: 'Visualizing cash drag (left axis) vs absolute cash amount (right axis).',
+    cashAnalysisDesc:
+      'Stocks and cash as a share of total assets (left axis). Right axis: cash (green line) and loan (red dashes) amounts.',
     equityPct: 'Equity %',
     cashPct: 'Cash %',
     cashAmount: 'Cash Amount',
+    debtAmount: 'Loan Amount',
     perfComparison: 'Performance Comparison',
     ltvChartTitle: 'LTV / Risk Tracking',
     ltvChartDesc:
@@ -554,6 +558,8 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: 'Les retraits annuels ont lieu chaque mois de janvier.',
     releaseNotes: 'Nouveautés',
     openReleaseNotes: 'Voir les changements de chaque version',
+    rel_1_7_1_cash_chart:
+      'Le graphique du cash montre maintenant la part des actions et du cash dans le total des actifs : les actions ne passent plus sous 0 % en cas d’emprunt. Le prêt a sa propre courbe.',
     rel_1_7_0_field:
       'Les retraits ont maintenant leur propre montant, mensuel ou annuel (chaque mois de janvier). Les versements n’acceptent plus de montant négatif.',
     rel_1_7_0_order:
@@ -641,10 +647,12 @@ export const dictionaries: Record<Language, Translations> = {
     portfolioGrowth: 'Croissance du Portefeuille (Actif Net du Compte)',
     historicalDrawdown: 'Drawdown historique',
     cashAllocationAnalysis: 'Analyse Allocation Cash',
-    cashAnalysisDesc: 'Visualisation du cash drag (axe gauche) vs montant absolu (axe droit).',
+    cashAnalysisDesc:
+      'Part des actions et du cash dans le total des actifs (axe gauche). Axe droit : montants du cash (ligne verte) et du prêt (tirets rouges).',
     equityPct: '% Actions',
     cashPct: '% Cash',
     cashAmount: 'Montant Cash',
+    debtAmount: 'Montant du prêt',
     perfComparison: 'Tableau de Performance',
     ltvChartTitle: 'Suivi LTV / Risque',
     ltvChartDesc:
@@ -959,6 +967,8 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: '每年 1 月提款。',
     releaseNotes: '更新内容',
     openReleaseNotes: '查看各版本的更新内容',
+    rel_1_7_1_cash_chart:
+      '现金仓位图改为显示股票和现金各占总资产的比例，有借款时股票占比不会再变成负数。借款单独画一条线。',
     rel_1_7_0_field: '提款有了单独的输入框，可选每月或每年 1 月提款。定投不再接受负数。',
     rel_1_7_0_order:
       '提款统一先用现金，再卖 QQQ，最后卖 QLD。以前是按定投分配比例卖出，所以旧方案的回测结果和蒙特卡洛的提款上限可能和以前不同。',
@@ -1037,10 +1047,11 @@ export const dictionaries: Record<Language, Translations> = {
     portfolioGrowth: '资产增长趋势 (账户净资产)',
     historicalDrawdown: '历史回撤',
     cashAllocationAnalysis: '现金仓位分析',
-    cashAnalysisDesc: '展示现金拖累比例 (左轴) vs 绝对现金金额 (右轴)。',
+    cashAnalysisDesc: '左轴是股票和现金各占总资产的比例，右轴是金额：绿线为现金，红色虚线为借款。',
     equityPct: '股票 %',
     cashPct: '现金 %',
     cashAmount: '现金金额',
+    debtAmount: '借款金额',
     perfComparison: '绩效对比表',
     ltvChartTitle: '风险追踪 (LTV / 维持率)',
     ltvChartDesc: '追踪贷款价值比 (LTV)。LTV 越高，清算风险越大。维持率 = 1 / LTV。',
@@ -1335,6 +1346,8 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: '每年 1 月提款。',
     releaseNotes: '更新內容',
     openReleaseNotes: '查看各版本的更新內容',
+    rel_1_7_1_cash_chart:
+      '現金倉位圖改為顯示股票和現金各占總資產的比例，有借款時股票占比不會再變成負數。借款單獨畫一條線。',
     rel_1_7_0_field: '提款有了單獨的輸入框，可選每月或每年 1 月提款。定期定額不再接受負數。',
     rel_1_7_0_order:
       '提款統一先用現金，再賣 QQQ，最後賣 QLD。以前是按定投分配比例賣出，所以舊方案的回測結果和蒙地卡羅的提款上限可能和以前不同。',
@@ -1413,10 +1426,11 @@ export const dictionaries: Record<Language, Translations> = {
     portfolioGrowth: '資產增長趨勢 (帳戶淨資產)',
     historicalDrawdown: '歷史回撤',
     cashAllocationAnalysis: '現金倉位分析',
-    cashAnalysisDesc: '展示現金拖累比例 (左軸) vs 絕對現金金額 (右軸)。',
+    cashAnalysisDesc: '左軸是股票和現金各占總資產的比例，右軸是金額：綠線為現金，紅色虛線為借款。',
     equityPct: '股票 %',
     cashPct: '現金 %',
     cashAmount: '現金金額',
+    debtAmount: '借款金額',
     perfComparison: '績效對比表',
     ltvChartTitle: '風險追蹤 (LTV / 維持率)',
     ltvChartDesc: '追蹤貸款價值比 (LTV)。LTV 越高，清算風險越大。維持率 = 1 / LTV。',
