@@ -28,7 +28,7 @@ const refreshStored = async (
   return outcome.state
 }
 
-/** Runs every ten minutes; costs one read when nothing is missing. */
+/** Runs after each close and before each opening; costs one read when nothing is missing. */
 export const updateLadder = async (
   store: LadderStore,
   now: Date = new Date(),

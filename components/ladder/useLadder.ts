@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { LadderResult } from '../../services/ladder/ladder'
 
 const LADDER_URL = `${import.meta.env.BASE_URL}api/ladder.json`
-const REFRESH_MS = 10 * 60_000
-const KEEP_AFTER_FAILURE_MS = 30 * 60_000
+const REFRESH_MS = 30 * 60_000
+const KEEP_AFTER_FAILURE_MS = 45 * 60_000
 
 export type LadderStatus =
   | { kind: 'loading' }
