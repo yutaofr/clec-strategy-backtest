@@ -6,7 +6,7 @@
 - **首屏极致瘦身**：将 PDF 导出引擎及内置 9.1 MB 中文字体改为按需动态加载，普通访问首屏 JS 体积大幅缩减，在国内移动网络下打开更流畅。
 - **动态站点元数据**：支持构建期通过 `VITE_SITE_URL` 自动替换 `canonical`、`og:url`、`og:image` 与 `twitter:image`，确保微信/国内社交分享预览图正常加载；支持通过 `VITE_BASE_PATH` 适配子路径托管。
 - **零 404 统计兼容**：仅在 Vercel 构建环境或显式开启 `VITE_ANALYTICS_PROVIDER=vercel` 时挂载 Vercel Analytics，避免非 Vercel 平台出现 `/_vercel/insights/script.js` 404 报错。
-- **开箱即用的 Cloudflare Workers Static Assets 配置**：内置 `wrangler.jsonc`、`public/_headers` 静态资源缓存规则以及 `.github/workflows/deploy-cloudflare.yml` 自动部署流水线（Cloudflare Workers 静态资源请求永久免费且不限流量）。
+- **开箱即用的 Cloudflare Workers Static Assets 配置**：内置 `wrangler.jsonc`、`public/_headers` 静态资源缓存规则以及 `.github/workflows/deploy-cloudflare.yml` 自动部署流水线（Cloudflare Workers 静态资源请求永久免费且不限流量）。只有请求的文件不存在时才会运行 `worker/index.ts`，它让浏览器不要缓存这个 404，避免发布新版本时有人把“文件不存在”记住一年；这类请求计入 Workers 免费额度（每天 10 万次）。
 
 ---
 
