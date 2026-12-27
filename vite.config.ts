@@ -12,7 +12,9 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     build: {
-      rollupOptions: { input: ['index.html', '404.html'] },
+      rollupOptions: {
+        input: { index: 'index.html', ladder: 'ladder/index.html', 'not-found': '404.html' },
+      },
     },
     define: {
       'import.meta.env.VITE_IS_VERCEL_DEPLOY': JSON.stringify(isVercelDeploy ? 'true' : 'false'),

@@ -46,6 +46,7 @@ describe('summarizeIndex', () => {
       peakDate: '2026-10-06',
       lowestClose: 25028.980469,
       lowestLow: 24910.480469,
+      lowestLowDate: '2026-11-20',
     })
   })
 

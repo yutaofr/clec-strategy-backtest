@@ -11,6 +11,7 @@ const FRESH: LadderState = {
     peakDate: '2026-10-06',
     lowestClose: 25028.98,
     lowestLow: 24910.48,
+    lowestLowDate: '2026-11-20',
     recent: [
       { date: '2026-12-23', close: 27865.04 },
       { date: '2026-12-24', close: 28003.51 },

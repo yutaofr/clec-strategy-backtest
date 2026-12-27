@@ -50,6 +50,7 @@ export interface IndexSummary {
   peakDate: string
   lowestClose: number
   lowestLow: number
+  lowestLowDate: string
   recent: Pick<IndexDay, 'date' | 'close'>[] // Oldest first
 }
 
@@ -82,6 +83,7 @@ export interface LadderResult {
   drawdown: number
   deepestClose: number
   deepestIntraday: number
+  deepestIntradayDate: string
   levels: { percent: number; hit: LevelHit }[]
   next: number | null
   markets: Record<MarketId, LadderMarket>
@@ -100,13 +102,18 @@ export const summarizeIndex = (days: IndexDay[]): IndexSummary => {
   })
   const peak = window[peakIndex]
   const since = window.slice(peakIndex + 1)
+  const lowest = since.reduce((low, day) => (day.low < low.low ? day : low), {
+    ...peak,
+    low: peak.close,
+  })
 
   return {
     date: last.date,
     peak: peak.close,
     peakDate: peak.date,
     lowestClose: Math.min(peak.close, ...since.map((day) => day.close)),
-    lowestLow: Math.min(peak.close, ...since.map((day) => day.low)),
+    lowestLow: lowest.low,
+    lowestLowDate: lowest.date,
     recent: window.slice(-40).map(({ date, close }) => ({ date, close })),
   }
 }
@@ -176,6 +183,7 @@ export const buildLadder = (state: LadderState, now: Date): LadderResult | null 
     drawdown: drawdown(close),
     deepestClose: drawdown(index.lowestClose),
     deepestIntraday: drawdown(index.lowestLow),
+    deepestIntradayDate: index.lowestLowDate,
     levels,
     next: levels.find((level) => level.hit === null)?.percent ?? null,
     markets: {
