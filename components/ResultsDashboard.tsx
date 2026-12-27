@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { clsx } from 'clsx'
 import { SimulationResult } from '../types'
 import {
@@ -96,7 +96,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   }
 
   const [showMath, setShowMath] = useState(false)
-  const [isGeneratingReport, setIsGeneratingReport] = useState(false)
+  // The PDF captures the charts, so an early click waits for them
+  const [reportState, setReportState] = useState<'idle' | 'waiting' | 'generating'>('idle')
+  const [showReportNote, setShowReportNote] = useState(false)
+  const isPreparingReport = reportState !== 'idle'
 
   // Portfolio Growth Chart: account equity ($) or Unit NAV (TWR)
   const [growthMode, setGrowthMode] = useState<GrowthMode>('equity')
@@ -293,8 +296,8 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     setShowMath(true)
   }
 
-  const handleDownloadReport = async () => {
-    setIsGeneratingReport(true)
+  const generateReport = async (): Promise<void> => {
+    setReportState('generating')
     trackEvent('pdf_export_started', {
       profileCount: results.length,
       hasLeveragedProfile: leveragedProfiles.length > 0,
@@ -307,12 +310,26 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       trackEvent('pdf_export_failed', { profileCount: results.length })
       console.error(err)
     } finally {
-      setIsGeneratingReport(false)
+      setReportState('idle')
     }
   }
 
-  // The PDF captures the charts, so it needs them on the page
-  const canExportPdf = !isGeneratingReport && typeof charts !== 'string'
+  const handleDownloadReport = (): void => {
+    if (charts === 'error') setShowReportNote(true)
+    else if (charts === 'loading') setReportState('waiting')
+    else void generateReport()
+  }
+
+  useEffect(() => {
+    if (reportState !== 'waiting' || charts === 'loading') return
+    if (charts === 'error') {
+      setReportState('idle')
+      setShowReportNote(true)
+    } else {
+      void generateReport()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportState, charts])
 
   if (!results || results.length === 0) return null
 
@@ -350,6 +367,10 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
   return (
     <div className="space-y-7">
+      {/* One announcement for the page; each chart shows its own message */}
+      <p className="sr-only" aria-live="polite">
+        {charts === 'error' && t('chart_error')}
+      </p>
       {showMath && <MathModelModal onClose={() => setShowMath(false)} />}
 
       {/* Executive Header */}
@@ -369,30 +390,41 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('qldDataSourceNote')}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleOpenMathModal}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs sm:text-sm font-medium shadow-subtle transition-colors duration-150"
-          >
-            <HelpCircle className="w-4 h-4 text-slate-500" />
-            <span>{t('math_title')}</span>
-          </button>
+        <div className="flex-shrink-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={handleOpenMathModal}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs sm:text-sm font-medium shadow-subtle transition-colors duration-150"
+            >
+              <HelpCircle className="w-4 h-4 text-slate-500" />
+              <span>{t('math_title')}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleDownloadReport}
-            disabled={!canExportPdf}
-            className={clsx(
-              'inline-flex items-center gap-2 h-9 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150',
-              !canExportPdf
-                ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                : 'bg-blue-700 text-white hover:bg-blue-800 shadow-sm',
-            )}
+            <button
+              type="button"
+              onClick={handleDownloadReport}
+              disabled={isPreparingReport}
+              aria-busy={isPreparingReport}
+              className={clsx(
+                'inline-flex items-center gap-2 h-9 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150',
+                isPreparingReport && 'bg-slate-200 text-slate-600 cursor-not-allowed',
+                charts === 'error'
+                  ? 'bg-slate-100 text-slate-600 border border-slate-200/90 cursor-not-allowed'
+                  : !isPreparingReport && 'bg-blue-700 text-white hover:bg-blue-800 shadow-sm',
+              )}
+            >
+              <FileDown className={clsx('w-4 h-4', isPreparingReport && 'animate-bounce')} />
+              <span>{isPreparingReport ? t('pdf_preparing') : t('downloadReport')}</span>
+            </button>
+          </div>
+          <p
+            role="status"
+            data-testid="pdf-note"
+            className="text-xs text-slate-600 lg:text-right [&:not(:empty)]:mt-2"
           >
-            <FileDown className={clsx('w-4 h-4', isGeneratingReport && 'animate-bounce')} />
-            <span>{isGeneratingReport ? '...' : t('downloadReport')}</span>
-          </button>
+            {showReportNote && t('pdf_charts_error')}
+          </p>
         </div>
       </div>
 
@@ -485,7 +517,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                       strokeDasharray={isBenchmark ? '5 4' : undefined}
                       dot={false}
                       activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                      isAnimationActive={!isLargeSet}
+                      isAnimationActive={false}
                     />
                   )
                 })}
@@ -515,7 +547,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
               <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('ltvChartDesc')}</p>
             </div>
             <div style={{ height: `${calculateChartHeight(300)}px` }}>
-              <ChartFrame>
+              <ChartFrame compact>
                 {({ CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis }) => (
                   <LineChart data={ltvData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -561,7 +593,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                         dot={false}
                         activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
                         name={`${res.strategyName} LTV`}
-                        isAnimationActive={!isLargeSet}
+                        isAnimationActive={false}
                       />
                     ))}
                   </LineChart>
@@ -583,7 +615,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             <p className="text-xs sm:text-sm text-slate-500 mt-1">{t('betaChartDesc')}</p>
           </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
-            <ChartFrame>
+            <ChartFrame compact>
               {({
                 CartesianGrid,
                 Legend,
@@ -638,7 +670,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                         dot={false}
                         activeDot={{ r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
                         name={`${res.strategyName} Beta`}
-                        isAnimationActive={!isLargeSet}
+                        isAnimationActive={false}
                       />
                     )
                   })}
@@ -674,7 +706,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     </h4>
                   </div>
                   <div className="h-[200px] w-full">
-                    <ChartFrame>
+                    <ChartFrame compact>
                       {({ Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis }) => (
                         <ComposedChart
                           data={data}
@@ -715,6 +747,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                             fill={res.color}
                             fillOpacity={0.38}
                             name={t('equityPct')}
+                            isAnimationActive={false}
                           />
                           <Area
                             yAxisId="left"
@@ -725,6 +758,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                             fill="#10B981"
                             fillOpacity={0.42}
                             name={t('cashPct')}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="right"
@@ -734,6 +768,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                             strokeWidth={2}
                             dot={false}
                             name={t('cashAmount')}
+                            isAnimationActive={false}
                           />
                         </ComposedChart>
                       )}
@@ -756,7 +791,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             </p>
           </div>
           <div style={{ height: `${calculateChartHeight(300)}px` }}>
-            <ChartFrame>
+            <ChartFrame compact>
               {({ Bar, BarChart, CartesianGrid, Legend, ReferenceLine, Tooltip, XAxis, YAxis }) => (
                 <BarChart
                   data={annualReturnsData}
@@ -785,7 +820,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                       dataKey={res.strategyName}
                       fill={res.color}
                       radius={[4, 4, 0, 0]}
-                      isAnimationActive={!isLargeSet}
+                      isAnimationActive={false}
                     />
                   ))}
                 </BarChart>
@@ -864,7 +899,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     data-testid={`growth-mode-${mode}`}
                     aria-pressed={growthMode === mode}
                     // The PDF export captures this chart and titles it by view
-                    disabled={isGeneratingReport}
+                    disabled={isPreparingReport}
                     onClick={() => setGrowthMode(mode)}
                     className={clsx(
                       'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors duration-150',
@@ -910,7 +945,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           </div>
 
           <div style={{ height: `${calculateChartHeight(400)}px` }}>
-            <ChartFrame>
+            <ChartFrame compact>
               {({
                 CartesianGrid,
                 Legend,
@@ -976,6 +1011,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     activeDot={false}
                     legendType="none"
                     connectNulls
+                    isAnimationActive={false}
                   />
                   {refAreaLeft && refAreaRight && (
                     <ReferenceArea
@@ -999,7 +1035,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                         strokeDasharray={isBenchmark ? '5 4' : undefined}
                         dot={false}
                         activeDot={{ r: 4, strokeWidth: 2, stroke: '#FFFFFF' }}
-                        isAnimationActive={!isLargeSet}
+                        isAnimationActive={false}
                       />
                     )
                   })}

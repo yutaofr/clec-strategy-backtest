@@ -76,7 +76,7 @@ export const RiskReturnCard: React.FC<RiskReturnCardProps> = ({ results }) => {
       ) : (
         <>
           <div className="h-[300px] sm:h-[380px]">
-            <ChartFrame>
+            <ChartFrame compact>
               {() => (
                 <RiskReturnPlot
                   points={points}
