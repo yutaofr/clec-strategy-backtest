@@ -764,6 +764,7 @@ describe('invariants property-based tests (fast-check)', () => {
             ...rawConfig,
             initialCapital,
             contributionAmount: 0,
+            withdrawalAmount: 0,
             leverage: { ...rawConfig.leverage, enabled: false },
           }
           const { history, isBankrupt } = runBacktest(
