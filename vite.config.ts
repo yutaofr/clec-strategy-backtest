@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base,
+    build: {
+      rollupOptions: { input: ['index.html', '404.html'] },
+    },
     define: {
       'import.meta.env.VITE_IS_VERCEL_DEPLOY': JSON.stringify(isVercelDeploy ? 'true' : 'false'),
     },
