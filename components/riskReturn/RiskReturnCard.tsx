@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react'
-import { ResponsiveContainer } from 'recharts'
 import { AlertTriangle, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { SimulationResult } from '../../types'
 import { buildRiskReturnSet, ReturnMetric, RiskMetric } from '../../services/riskReturn'
 import { useTranslation } from '../../services/i18n'
+import { ChartFrame } from '../charts/ChartFrame'
 import { PointSwatch } from './PointMark'
 import { RiskReturnMenu } from './RiskReturnMenu'
 import { ActivePoints, RiskReturnPlot } from './RiskReturnPlot'
@@ -76,16 +76,18 @@ export const RiskReturnCard: React.FC<RiskReturnCardProps> = ({ results }) => {
       ) : (
         <>
           <div className="h-[300px] sm:h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <RiskReturnPlot
-                points={points}
-                returnMetric={returnMetric}
-                riskMetric={riskMetric}
-                showLine={showLine}
-                active={active}
-                onActiveChange={setActive}
-              />
-            </ResponsiveContainer>
+            <ChartFrame compact>
+              {() => (
+                <RiskReturnPlot
+                  points={points}
+                  returnMetric={returnMetric}
+                  riskMetric={riskMetric}
+                  showLine={showLine}
+                  active={active}
+                  onActiveChange={setActive}
+                />
+              )}
+            </ChartFrame>
           </div>
 
           {pinnedPoints.length > 0 ? (

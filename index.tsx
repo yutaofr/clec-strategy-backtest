@@ -9,10 +9,13 @@ import '@fontsource/ibm-plex-mono/latin-600.css'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { loadCharts } from './components/charts/useCharts'
 import { initAnalytics } from './services/analytics'
 import './index.css'
 
 initAnalytics()
+// Start this download now, not when the first chart appears. ChartFrame shows any failure.
+loadCharts().catch(() => undefined)
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
