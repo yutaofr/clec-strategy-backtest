@@ -88,7 +88,7 @@ export interface PortfolioState {
   events: FinancialEvent[]
 }
 
-export type BankruptcyReason = 'LTV_EXCEEDED' | 'NEGATIVE_CASH' | 'NEGATIVE_SHARES'
+export type BankruptcyReason = 'LTV_EXCEEDED' | 'ASSETS_DEPLETED'
 
 export interface SimulationOptions {
   recordEvents?: boolean

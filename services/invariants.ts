@@ -55,8 +55,7 @@ export const isWithinInvariantTol = (
 
 const VALID_BANKRUPTCY_REASONS: ReadonlySet<BankruptcyReason> = new Set([
   'LTV_EXCEEDED',
-  'NEGATIVE_CASH',
-  'NEGATIVE_SHARES',
+  'ASSETS_DEPLETED',
 ])
 
 const clampUnitRatio = (ratio: number | undefined, fallback: number): number => {
@@ -577,10 +576,7 @@ export const auditSimulationResult = (
       }
 
       if (isBankruptMonth) {
-        if (
-          result.bankruptcyReason === 'NEGATIVE_CASH' ||
-          result.bankruptcyReason === 'NEGATIVE_SHARES'
-        ) {
+        if (result.bankruptcyReason === 'ASSETS_DEPLETED') {
           if (state.ltv !== 0) {
             violations.push({
               code: 'LTV_SOLVENCY',

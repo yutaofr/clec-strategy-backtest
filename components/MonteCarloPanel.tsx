@@ -3,7 +3,6 @@ import { AlertTriangle, Play, X } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
 import { startMonteCarlo } from '../services/monteCarlo/client'
-import { WithdrawalSource, findPartialWithdrawalSources } from '../services/monteCarlo/limits'
 import {
   MONTE_CARLO_DEFAULT_RUIN_TARGET,
   MONTE_CARLO_DEFAULT_YEARS,
@@ -29,7 +28,6 @@ type RunState =
   | {
       status: 'done'
       summaries: PlanSummary[]
-      partialSources: WithdrawalSource[][]
       limits: (PlanLimit | null)[] // Filled in one plan at a time
       isPending: boolean
     }
@@ -73,7 +71,6 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
           setRun({
             status: 'done',
             summaries,
-            partialSources: plans.map(findPartialWithdrawalSources),
             limits: [],
             isPending: true,
           }),
@@ -205,7 +202,6 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
             rows={run.summaries.map((summary, index) => ({
               summary,
               limit: run.limits[index],
-              partialSources: run.partialSources[index],
             }))}
             target={target}
             isPending={run.isPending}

@@ -190,7 +190,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     expect(hasCode(auditSimulationResult(data, config, negCash), 'NEGATIVE_BALANCE')).toBe(true)
   })
 
-  it('catches bankruptcy absorption, calmarRatio, LTV_EXCEEDED/NEGATIVE_CASH ltv, and Month-0 metric tampering', () => {
+  it('catches bankruptcy absorption, calmarRatio, LTV_EXCEEDED/ASSETS_DEPLETED ltv, and Month-0 metric tampering', () => {
     const data = generateMarketData(6)
 
     // Month-0 LTV_EXCEEDED bankruptcy
@@ -231,7 +231,7 @@ describe('invariants auditor - negative & tampering tests', () => {
       hasCode(auditSimulationResult(data, ltvConfig, badWorstYear), 'BANKRUPTCY_ABSORPTION'),
     ).toBe(true)
 
-    // NEGATIVE_CASH bankruptcy
+    // ASSETS_DEPLETED bankruptcy
     const negCashConfig = createBaseConfig()
     negCashConfig.initialCapital = 1000
     negCashConfig.contributionAmount = -2000
@@ -247,7 +247,7 @@ describe('invariants auditor - negative & tampering tests', () => {
       'NegCashBankrupt',
     )
     expect(baseNegCashBankrupt.isBankrupt).toBe(true)
-    expect(baseNegCashBankrupt.bankruptcyReason).toBe('NEGATIVE_CASH')
+    expect(baseNegCashBankrupt.bankruptcyReason).toBe('ASSETS_DEPLETED')
     expect(auditSimulationResult(data, negCashConfig, baseNegCashBankrupt)).toEqual([])
 
     const nonZeroNegCashLtv = cloneResult(baseNegCashBankrupt)
@@ -334,7 +334,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     )
   })
 
-  it('tolerates ACCOUNTING_EPSILON share dust zero-clamping at high Close price but still flags larger gaps', () => {
+  it('accepts cash paying the last dust of a share sale at high Close price but still flags larger gaps', () => {
     const data: MarketDataRow[] = [
       { date: '2020-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
       { date: '2020-02-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
@@ -374,7 +374,7 @@ describe('invariants auditor - negative & tampering tests', () => {
     )
   })
 
-  it('passes leveraged PERCENT withdrawal on share-dust zero-clamping month with strict debt', () => {
+  it('passes leveraged PERCENT withdrawal in a month when cash pays the last dust of a share sale', () => {
     const data: MarketDataRow[] = [
       { date: '2020-12-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
       { date: '2021-01-01', qqqClose: 500, qqqLow: 475, qldClose: 100, qldLow: 90 },
@@ -398,7 +398,8 @@ describe('invariants auditor - negative & tampering tests', () => {
     const result = runBacktest(data, strategyNoRebalance, config, 'LeveragedShareDust')
     expect(result.isBankrupt).toBe(false)
     expect(result.history[1].shares.QQQ).toBe(0)
-    expect(result.history[1].debtBalance).toBe(150)
+    // Cash pays the 0.00025 that the shares could not: 100 + 10% of 499.99975
+    expect(result.history[1].debtBalance).toBeCloseTo(149.999975, 9)
     expect(auditSimulationResult(data, config, result)).toEqual([])
 
     // Debt stays on strict 1e-9 tolerance even when QQQ shares are 0 (dustTol = 5e-4)
