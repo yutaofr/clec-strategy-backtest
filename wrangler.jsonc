@@ -14,5 +14,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
   },
+  "kv_namespaces": [{ "binding": "LADDER", "id": "c6f85eb89ce24162afc29d86df892509" }],
+  "triggers": { "crons": ["*/10 * * * *"] },
   "previews": {},
 }
