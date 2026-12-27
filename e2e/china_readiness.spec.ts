@@ -42,5 +42,22 @@ test.describe('Self-Hosted Assets & China Network Readiness', () => {
     expect(failedRequests).toEqual([])
     expect(pageErrors).toEqual([])
     expect(loadedSelfHostedFonts.length).toBeGreaterThan(0)
+    // Each weight must be fetched once: the latin-ext files carry no unicode-range,
+    // so importing them makes every visitor download both subsets
+    expect(loadedSelfHostedFonts.filter((url) => url.includes('latin-ext'))).toEqual([])
+  })
+
+  test('serves real icon files instead of the single-page fallback', async ({ page, request }) => {
+    await page.goto('/')
+    const hrefs = await page
+      .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+      .evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href))
+    expect(hrefs).toHaveLength(3)
+
+    for (const url of [...hrefs, '/favicon.ico', '/apple-touch-icon.png']) {
+      const response = await request.get(url)
+      expect(response.status()).toBe(200)
+      expect(response.headers()['content-type']).toMatch(/^image\//)
+    }
   })
 })
