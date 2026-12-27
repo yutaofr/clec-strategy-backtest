@@ -33,7 +33,7 @@ const MarketCard: React.FC<{ market: MarketId; ladder: LadderResult; shown: bool
       aria-labelledby={`ladder-title-${market}`}
       className={`${shown ? '' : 'hidden lg:block'} bg-white rounded-2xl border border-slate-200/85 shadow-card p-3 sm:p-5`}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 mb-2.5">
         <h2 id={`ladder-title-${market}`} className="text-base font-bold text-slate-900">
           {t(`ladderTitle_${market}`)}{' '}
           <span className="ml-1 text-xs font-semibold text-slate-600">

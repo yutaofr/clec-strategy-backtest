@@ -57,7 +57,7 @@ export const MarketTable: React.FC<MarketTableProps> = ({ market, data, ladder }
             >
               <th
                 scope="row"
-                className={`py-2.5 px-2 text-left ${
+                className={`py-2.5 px-2 text-left whitespace-nowrap tabular-nums ${
                   state === 'next'
                     ? 'font-bold text-blue-700 shadow-[inset_3px_0_0_#1d4ed8]'
                     : 'font-semibold'
@@ -66,7 +66,7 @@ export const MarketTable: React.FC<MarketTableProps> = ({ market, data, ladder }
                 {percent}%
               </th>
               {data.funds.map(({ code, prices }) => (
-                <td key={code} className={`${cell} font-mono`}>
+                <td key={code} className={`${cell} font-mono tabular-nums`}>
                   {prices.length > 0 ? formatPrice(market, prices[i]) : t('ladderMissing')}
                 </td>
               ))}
