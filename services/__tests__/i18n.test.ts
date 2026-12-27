@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { detectInitialLanguage } from '../i18n'
+import { detectInitialLanguage, dictionaries } from '../i18n'
 
 describe('detectInitialLanguage', () => {
   it('always prioritizes valid savedLanguage over browser locale', () => {
@@ -105,5 +105,17 @@ describe('detectInitialLanguage', () => {
     expect(detectInitialLanguage({ savedLanguage: null, languages: [], language: 'ko-KR' })).toBe(
       'en',
     )
+  })
+})
+
+describe('wording', () => {
+  it('names markets, never countries or regions', () => {
+    const places =
+      /taiwan|taïwan|台湾|台灣|\bchin(a|e|ese)\b|chinois|mainland|国内|國內|中国|中國|大陆|大陸/i
+    for (const [language, texts] of Object.entries(dictionaries)) {
+      for (const [key, text] of Object.entries(texts)) {
+        expect(text, `${language} ${key}`).not.toMatch(places)
+      }
+    }
   })
 })

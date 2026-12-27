@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Analytics } from '@vercel/analytics/react'
 import { ConfigPanel } from './components/ConfigPanel'
 import { ResultsDashboard } from './components/ResultsDashboard'
 import { FinancialReportModal } from './components/FinancialReportModal'
@@ -24,11 +23,13 @@ import {
   ShieldCheck,
   Play,
 } from 'lucide-react'
-import { LanguageProvider, useTranslation, Language } from './services/i18n'
+import { LanguageProvider, useTranslation } from './services/i18n'
 import { acquireBodyScrollLock } from './services/scrollLock'
-import { shouldRenderVercelAnalytics, trackEvent } from './services/analytics'
+import { trackEvent } from './services/analytics'
 import { loadSavedProfiles } from './services/profileMigration'
 import { ReleaseNotesModal } from './components/ReleaseNotesModal'
+import { BrandMark, LanguageSwitch, SiteNav } from './components/SiteHeader'
+import { VisitorStats } from './components/VisitorStats'
 import { version } from './package.json'
 
 const DEFAULT_CONFIG_A: AssetConfig = {
@@ -130,28 +131,6 @@ const getInitialBacktestWindow = (): BacktestWindowState => {
   })
 }
 
-const BrandMark = () => (
-  <svg viewBox="0 0 28 28" fill="none" aria-hidden="true" className="w-7 h-7 flex-shrink-0">
-    <rect width="28" height="28" rx="8" fill="#0F172A" />
-    <path
-      d="M6.5 19.5L11.5 14.2L15.2 16.8L21.5 8.5"
-      stroke="#38BDF8"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M6.5 21.5L12 18.2L16.2 19.3L21.5 13.5"
-      stroke="#60A5FA"
-      strokeOpacity="0.45"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="21.5" cy="8.5" r="2.2" fill="#FFFFFF" />
-  </svg>
-)
-
 const VersionButton = ({ className, onClick }: { className: string; onClick: () => void }) => {
   const { t } = useTranslation()
   return (
@@ -168,7 +147,7 @@ const VersionButton = ({ className, onClick }: { className: string; onClick: () 
 }
 
 const MainApp = () => {
-  const { t, language, setLanguage } = useTranslation()
+  const { t } = useTranslation()
   const [profiles, setProfiles] = useState<Profile[]>(
     () => loadSavedProfiles(localStorage) ?? INITIAL_PROFILES,
   )
@@ -362,21 +341,6 @@ const MainApp = () => {
     }
   }
 
-  const LangButton = ({ code, label }: { code: Language; label: string }) => (
-    <button
-      type="button"
-      onClick={() => setLanguage(code)}
-      aria-pressed={language === code}
-      className={`px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-colors duration-150 ${
-        language === code
-          ? 'bg-white text-slate-900 shadow-subtle'
-          : 'text-slate-600 hover:text-slate-900'
-      }`}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <div className="min-h-[100dvh] bg-canvas flex flex-col font-sans text-slate-900 relative overflow-x-clip">
       {/* Financial Report Modal */}
@@ -449,23 +413,13 @@ const MainApp = () => {
                 onClick={() => setShowReleaseNotes(true)}
               />
             </div>
+            <SiteNav current="backtest" placement="header" />
           </div>
 
-          {/* Right: Language Switcher */}
-          <div className="flex items-center flex-shrink-0">
-            <div
-              role="group"
-              aria-label="Language"
-              className="inline-flex items-center bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/70 gap-0.5"
-            >
-              <LangButton code="en" label="EN" />
-              <LangButton code="fr" label="FR" />
-              <LangButton code="zh-CN" label="简" />
-              <LangButton code="zh-TW" label="繁" />
-            </div>
-          </div>
+          <LanguageSwitch />
         </div>
       </header>
+      <SiteNav current="backtest" placement="row" />
 
       {/* Workspace Container */}
       <div className="flex flex-1 min-h-0 relative">
@@ -591,16 +545,10 @@ const MainApp = () => {
 }
 
 export default function App() {
-  const rawProvider = import.meta.env.VITE_ANALYTICS_PROVIDER
-  const showVercelAnalytics = shouldRenderVercelAnalytics(
-    typeof rawProvider === 'string' ? rawProvider : undefined,
-    import.meta.env.VITE_IS_VERCEL_DEPLOY === 'true',
-  )
-
   return (
     <LanguageProvider>
       <MainApp />
-      {showVercelAnalytics && <Analytics />}
+      <VisitorStats />
     </LanguageProvider>
   )
 }
