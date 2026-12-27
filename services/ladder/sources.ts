@@ -13,10 +13,24 @@ const TWO_SOURCES_TOLERANCE = 0.001
 const codesOf = (market: MarketId): string[] =>
   FUNDS.filter((fund) => fund.market === market).map((fund) => fund.code)
 
-export const fetchText: FetchText = async (url, { gbk = false, referer } = {}) => {
+const ATTEMPTS = 2
+const ATTEMPT_TIMEOUT_MS = 7_000
+
+/** A source that stalls once usually answers the next request at once. */
+export const fetchText: FetchText = async (url, options) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchOnce(url, options)
+    } catch (error) {
+      if (attempt === ATTEMPTS) throw error
+    }
+  }
+}
+
+const fetchOnce: FetchText = async (url, { gbk = false, referer } = {}) => {
   const response = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0', ...(referer ? { Referer: referer } : {}) },
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
   })
   if (!response.ok) throw new Error(`${new URL(url).hostname} answered ${response.status}`)
   return new TextDecoder(gbk ? 'gbk' : 'utf-8').decode(await response.arrayBuffer())

@@ -116,3 +116,29 @@ test('links to the backtest and back without loading its chart code', async ({ p
   await page.getByRole('link', { name: 'Nasdaq-100 drawdown levels' }).click()
   await expect(page.getByTestId('ladder-us')).toBeVisible()
 })
+
+test('asks again when the first request gets lost', async ({ page }) => {
+  const ladder = buildLadder(STATE, NOW)
+  let requests = 0
+  await page.route('**/api/ladder.json', async (route) => {
+    requests += 1
+    if (requests > 1) await route.fulfill({ json: { ladder } }) // The first one never gets an answer
+  })
+  await page.goto('/ladder/')
+  await expect(page.getByText('-10.3%')).toBeVisible({ timeout: 9_000 })
+  await page.waitForTimeout(7_000)
+  expect(requests).toBe(2)
+})
+
+test('requests the figures once when the network is fine', async ({ page }) => {
+  let requests = 0
+  await page.route('**/api/ladder.json', async (route) => {
+    requests += 1
+    const headers = { 'Cache-Control': 'public, max-age=60' }
+    await route.fulfill({ json: { ladder: buildLadder(STATE, NOW) }, headers })
+  })
+  await page.goto('/ladder/')
+  await expect(page.getByText('-10.3%')).toBeVisible()
+  await page.waitForTimeout(5_000)
+  expect(requests).toBe(1)
+})

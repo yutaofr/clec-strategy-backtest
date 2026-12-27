@@ -217,6 +217,8 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon 2x',
+    rel_1_8_1_retry:
+      'The drawdown page loads its prices sooner, and tries again by itself when the connection is unstable.',
     rel_1_8_0_page:
       'New page, “Nasdaq-100 drawdown levels”: the index’s 36-month high, how far below it the index is, and reference prices of QQQ, QLD, 12 A-share QDII ETFs and 3 TWSE funds at each 5% drop, down to 35%.',
     rel_1_8_0_close:
@@ -693,6 +695,8 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon x2',
+    rel_1_8_1_retry:
+      'La page des paliers de baisse charge ses prix plus tôt et réessaie d’elle-même quand la connexion est instable.',
     rel_1_8_0_page:
       'Nouvelle page « Paliers de baisse Nasdaq-100 » : le plus haut de l’indice sur 36 mois, son écart avec ce niveau, et les prix de référence de QQQ, QLD, 12 ETF QDII actions A et 3 fonds TWSE à chaque baisse de 5 %, jusqu’à 35 %.',
     rel_1_8_0_close:
@@ -1168,6 +1172,7 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦两倍',
+    rel_1_8_1_retry: '回撤阶梯参考页面更早开始加载参考价，网络不稳定时会自动重试。',
     rel_1_8_0_page:
       '新增“纳指100回撤阶梯参考”页面：显示纳指 100 的 36 个月最高点和当前回撤，以及从 5% 到 35%、每 5% 一档，QQQ、QLD、12 只 A股QDII 和 3 只台股 ETF的参考价。',
     rel_1_8_0_close: '各市场收盘后更新。最新的收盘价还没到时，不显示价格。',
@@ -1612,6 +1617,7 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦兩倍',
+    rel_1_8_1_retry: '回撤階梯參考頁面更早開始載入參考價，網路不穩定時會自動重試。',
     rel_1_8_0_page:
       '新增「那斯達克100回撤階梯參考」頁面：顯示那斯達克 100 的 36 個月最高點和目前回撤，以及從 5% 到 35%、每 5% 一檔，QQQ、QLD、12 檔 A股QDII 和 3 檔台股 ETF的參考價。',
     rel_1_8_0_close: '各市場收盤後更新。最新的收盤價還沒到時，不顯示價格。',
