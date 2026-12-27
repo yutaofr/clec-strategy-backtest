@@ -5,7 +5,6 @@ import {
   formatProbability,
   formatShortCurrency,
 } from '../../services/monteCarlo/chart'
-import { WithdrawalSource } from '../../services/monteCarlo/limits'
 import { PlanLimit, PlanSummary } from '../../services/monteCarlo/types'
 import { LimitValue } from './LimitValue'
 
@@ -15,7 +14,6 @@ const CELL_CLASS = 'px-3 py-3 text-right font-mono font-semibold tabular-nums wh
 export interface SummaryRow {
   summary: PlanSummary
   limit: PlanLimit | null | undefined // undefined until it has been worked out
-  partialSources: WithdrawalSource[]
 }
 
 interface SummaryTableProps {
@@ -24,29 +22,15 @@ interface SummaryTableProps {
   isPending: boolean // Limits are still being worked out
 }
 
-const PlanName: React.FC<{ row: SummaryRow }> = ({ row: { summary, partialSources } }) => {
-  const { t } = useTranslation()
-  const assets = partialSources.map((source) => (source === 'CASH' ? t('mc_cash') : source))
-  return (
-    <span className="flex items-start gap-2 min-w-0">
-      <span
-        className="w-2.5 h-2.5 mt-1 rounded-full flex-shrink-0"
-        style={{ backgroundColor: summary.color }}
-      />
-      <span className="min-w-0 break-words">
-        {summary.name}
-        {assets.length > 0 && (
-          <span className="block w-fit mt-1 px-2 py-0.5 rounded-md bg-amber-100/80 text-xs font-semibold text-amber-800">
-            {t(partialSources.includes('CASH') ? 'mc_uses_only' : 'mc_sells_only').replace(
-              '{assets}',
-              assets.join(' + '),
-            )}
-          </span>
-        )}
-      </span>
-    </span>
-  )
-}
+const PlanName: React.FC<{ summary: PlanSummary }> = ({ summary }) => (
+  <span className="flex items-start gap-2 min-w-0">
+    <span
+      className="w-2.5 h-2.5 mt-1 rounded-full flex-shrink-0"
+      style={{ backgroundColor: summary.color }}
+    />
+    <span className="min-w-0 break-words">{summary.name}</span>
+  </span>
+)
 
 const RuinRisk: React.FC<{ summary: PlanSummary }> = ({ summary }) => (
   <span className={summary.ruin ? 'text-red-700' : 'text-emerald-700'}>
@@ -74,7 +58,6 @@ export const SummaryTable: React.FC<SummaryTableProps> = ({ rows, target, isPend
   const notes = [
     measures.includes('MONTHLY_WITHDRAWAL') && 'mc_withdrawal_note',
     measures.some((measure) => measure !== 'MONTHLY_WITHDRAWAL') && 'mc_loan_note',
-    rows.some((row) => row.partialSources.length > 0) && 'mc_sells_note',
   ].filter((note) => note !== false)
 
   return (
@@ -104,7 +87,7 @@ export const SummaryTable: React.FC<SummaryTableProps> = ({ rows, target, isPend
             {rows.map((row, index) => (
               <tr key={index} className="hover:bg-slate-50/80 transition-colors duration-150">
                 <th scope="row" className="px-3 py-3 text-left font-semibold">
-                  <PlanName row={row} />
+                  <PlanName summary={row.summary} />
                 </th>
                 <td className={CELL_CLASS}>
                   <RuinRisk summary={row.summary} />
@@ -128,7 +111,7 @@ export const SummaryTable: React.FC<SummaryTableProps> = ({ rows, target, isPend
         {rows.map((row, index) => (
           <li key={index} className="rounded-xl border border-slate-200/85 p-3 text-xs">
             <div className="flex items-start justify-between gap-3 text-[13px] font-semibold text-slate-900">
-              <PlanName row={row} />
+              <PlanName summary={row.summary} />
               <span className="flex-shrink-0 tabular-nums">
                 <span className="mr-1.5 text-xs font-normal text-slate-500">
                   {t('mc_col_ruin')}

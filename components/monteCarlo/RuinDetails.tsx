@@ -10,8 +10,7 @@ import { YearTooltip } from './YearTooltip'
 
 const REASON_KEYS: Record<BankruptcyReason, string> = {
   LTV_EXCEEDED: 'mc_reason_ltv',
-  NEGATIVE_CASH: 'mc_reason_cash',
-  NEGATIVE_SHARES: 'mc_reason_shares',
+  ASSETS_DEPLETED: 'mc_reason_depleted',
 }
 
 const PATHS_LABEL = MONTE_CARLO_PATHS.toLocaleString('en-US')

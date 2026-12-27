@@ -1,4 +1,10 @@
-import { AssetConfig, PortfolioState, StrategyFunction, StrategyType } from '../types'
+import {
+  AssetConfig,
+  MarketDataRow,
+  PortfolioState,
+  StrategyFunction,
+  StrategyType,
+} from '../types'
 import { isContributionMonth, normalizeAllocationWeights } from './accounting'
 
 interface CashAdequacyResult {
@@ -40,6 +46,59 @@ const executeProfitHarvest = (
 }
 
 /**
+ * A withdrawal can take more from one asset than the account holds. The rest then comes from
+ * cash, QQQ and QLD, in that order. Cash ends up negative only once everything has been sold.
+ */
+const coverShortfall = (state: PortfolioState, { qqqClose, qldClose }: MarketDataRow): void => {
+  const { shares } = state
+  if (state.cashBalance >= 0 && shares.QQQ >= 0 && shares.QLD >= 0) return
+
+  let shortfall =
+    Math.max(0, -state.cashBalance) +
+    Math.max(0, -shares.QQQ) * qqqClose +
+    Math.max(0, -shares.QLD) * qldClose
+
+  const cashUsed = Math.min(Math.max(0, state.cashBalance), shortfall)
+  state.cashBalance = Math.max(0, state.cashBalance) - cashUsed
+  shortfall -= cashUsed
+
+  const sell = (held: number, price: number): number => {
+    const value = Math.max(0, held) * price
+    if (value <= shortfall) {
+      shortfall -= value
+      return 0
+    }
+    const remaining = held - shortfall / price
+    shortfall = 0
+    return remaining
+  }
+  shares.QQQ = sell(shares.QQQ, qqqClose)
+  shares.QLD = sell(shares.QLD, qldClose)
+
+  if (shortfall > 0) state.cashBalance = -shortfall
+}
+
+/** Net money moved into QLD by this month's contribution or withdrawal. */
+const getQldInflow = (
+  before: PortfolioState,
+  after: PortfolioState,
+  marketData: MarketDataRow,
+  config: AssetConfig,
+  monthIndex: number,
+): number => {
+  if (!isContributionMonth(marketData.date, monthIndex, config)) return 0
+  // A withdrawal may have sold more or less QLD than its weight says
+  if (config.contributionAmount < 0) {
+    return (after.shares.QLD - before.shares.QLD) * marketData.qldClose
+  }
+  const { qld } = normalizeAllocationWeights(
+    config.contributionQqqWeight,
+    config.contributionQldWeight,
+  )
+  return config.contributionAmount * qld
+}
+
+/**
  * Strategy: No Rebalancing (Buy & Hold + DCA)
  * T=0: Buy based on PORTFOLIO weights (Initial Capital).
  * T>0: Buy using contribution amount based on CONTRIBUTION weights.
@@ -74,6 +133,7 @@ export const strategyNoRebalance: StrategyFunction = (state, marketData, config,
     newState.shares.QQQ += qqqBuy / marketData.qqqClose
     newState.shares.QLD += qldBuy / marketData.qldClose
     newState.cashBalance += cashAdd
+    if (config.contributionAmount < 0) coverShortfall(newState, marketData)
   }
 
   newState.totalValue =
@@ -139,14 +199,8 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
   }
 
   // Track inflow into QLD specifically for the logic "QLD Profit"
-  const contribWeights = normalizeAllocationWeights(
-    config.contributionQqqWeight,
-    config.contributionQldWeight,
-  )
-  const contributed = isContributionMonth(marketData.date, monthIndex, config)
-  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
-
-  memory.yearInflow = (memory.yearInflow || 0) + qldContribution
+  memory.yearInflow =
+    (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
   // 4. End of Year Check (December)
   if (currentMonth === 11) {
@@ -238,13 +292,8 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
   }
 
   // Track Inflow
-  const contribWeights = normalizeAllocationWeights(
-    config.contributionQqqWeight,
-    config.contributionQldWeight,
-  )
-  const contributed = isContributionMonth(marketData.date, monthIndex, config)
-  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
-  memory.yearInflow = (memory.yearInflow || 0) + qldContribution
+  memory.yearInflow =
+    (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
   // End of Year Logic
   if (currentMonth === 11) {
@@ -350,13 +399,8 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
     memory.startQLDVal = newState.shares.QLD * marketData.qldClose
   }
 
-  const contribWeights = normalizeAllocationWeights(
-    config.contributionQqqWeight,
-    config.contributionQldWeight,
-  )
-  const contributed = isContributionMonth(marketData.date, monthIndex, config)
-  const qldContribution = contributed ? config.contributionAmount * contribWeights.qld : 0
-  memory.yearInflow = (memory.yearInflow || 0) + qldContribution
+  memory.yearInflow =
+    (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
   if (currentMonth === 11) {
     const { isAdequate } = checkCashAdequacy(newState, config)

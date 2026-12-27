@@ -79,6 +79,10 @@ $\text{LTV} = \frac{Debt_t + AccruedInterest_t}{Basis_t}$
 | **No Rebalance**     | DCA contributions are distributed to QQQ/QLD based on fixed weights at $t$. No other trades. |
 | **Yearly Rebalance** | Every January ($m=1$), re-allocate TAV to target weights $\mathbf{w}$.                       |
 
+#### Withdrawals (negative contributions)
+
+A withdrawal is taken from QQQ, QLD and cash by the contribution weights. What one of them cannot pay comes from cash, then QQQ, then QLD, at the month's closing price. Such a sale is a withdrawal, not a loss: it changes the number of units, not the Unit NAV, and it lowers the year's QLD inflow in the "QLD Profit" below.
+
 ### 3.2 Advanced Strategies
 
 #### Smart Adjust
@@ -112,3 +116,4 @@ Prioritizes a **Target Cash Buffer**: $B_{target} = \text{Annual Expense} \times
   - _Fixed Mode_: $W_t = W_0 \cdot (1 + i)^n$ (Inflation adjusted $i$).
   - _Percent Mode_: $W_t = V_{assets} \cdot \%_{user}$.
 - **Liquidation**: If $\text{LTV} > \text{MaxLTV}$, account is marked `Bankrupt` ($E=0$) at date $t$.
+- **Depletion**: If cash, QQQ and QLD together cannot pay a withdrawal, account is marked `Bankrupt` ($E=0$) at date $t$.

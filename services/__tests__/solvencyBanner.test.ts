@@ -76,12 +76,10 @@ const TWR_I18N_KEYS = [
 
 const NEW_I18N_KEYS = [
   'bankruptcyDescLtv',
-  'bankruptcyDescNegativeCash',
-  'bankruptcyDescNegativeShares',
+  'bankruptcyDescDepleted',
   'bankruptcyDescMixed',
   'bankruptcyReasonLtv',
-  'bankruptcyReasonNegativeCash',
-  'bankruptcyReasonNegativeShares',
+  'bankruptcyReasonDepleted',
 ] as const
 
 describe('solvencyBanner helpers', () => {
@@ -91,20 +89,14 @@ describe('solvencyBanner helpers', () => {
       getBankruptcyDescKey([makeResult('A', 'LTV_EXCEEDED'), makeResult('B', 'LTV_EXCEEDED')]),
     ).toBe('bankruptcyDescLtv')
 
-    expect(getBankruptcyDescKey([makeResult('A', 'NEGATIVE_CASH')])).toBe(
-      'bankruptcyDescNegativeCash',
-    )
-    expect(getBankruptcyDescKey([makeResult('A', 'NEGATIVE_SHARES')])).toBe(
-      'bankruptcyDescNegativeShares',
+    expect(getBankruptcyDescKey([makeResult('A', 'ASSETS_DEPLETED')])).toBe(
+      'bankruptcyDescDepleted',
     )
   })
 
   it('returns mixed description key for multiple reasons, null reason, or empty input', () => {
     expect(
-      getBankruptcyDescKey([makeResult('A', 'LTV_EXCEEDED'), makeResult('B', 'NEGATIVE_CASH')]),
-    ).toBe('bankruptcyDescMixed')
-    expect(
-      getBankruptcyDescKey([makeResult('A', 'NEGATIVE_CASH'), makeResult('B', 'NEGATIVE_SHARES')]),
+      getBankruptcyDescKey([makeResult('A', 'LTV_EXCEEDED'), makeResult('B', 'ASSETS_DEPLETED')]),
     ).toBe('bankruptcyDescMixed')
     expect(getBankruptcyDescKey([makeResult('A', null)])).toBe('bankruptcyDescMixed')
     expect(getBankruptcyDescKey([makeResult('A', 'LTV_EXCEEDED'), makeResult('B', null)])).toBe(
@@ -115,13 +107,12 @@ describe('solvencyBanner helpers', () => {
 
   it('maps bankruptcyReason values to localized label keys and returns null otherwise', () => {
     expect(getBankruptcyReasonLabelKey('LTV_EXCEEDED')).toBe('bankruptcyReasonLtv')
-    expect(getBankruptcyReasonLabelKey('NEGATIVE_CASH')).toBe('bankruptcyReasonNegativeCash')
-    expect(getBankruptcyReasonLabelKey('NEGATIVE_SHARES')).toBe('bankruptcyReasonNegativeShares')
+    expect(getBankruptcyReasonLabelKey('ASSETS_DEPLETED')).toBe('bankruptcyReasonDepleted')
     expect(getBankruptcyReasonLabelKey(null)).toBeNull()
     expect(getBankruptcyReasonLabelKey(undefined)).toBeNull()
   })
 
-  it('provides non-empty translations for all 7 new keys across all supported locales', () => {
+  it('provides non-empty translations for all bankruptcy keys across all supported locales', () => {
     for (const lang of SUPPORTED_LANGUAGES) {
       const dict = dictionaries[lang]
       for (const key of NEW_I18N_KEYS) {
@@ -206,12 +197,5 @@ describe('solvencyBanner helpers', () => {
         expect(dict[key]).toMatch(/LTV/)
       }
     }
-  })
-
-  it('says withdrawals exceeded holdings for negative-share bankruptcies', () => {
-    expect(dictionaries.en.bankruptcyDescNegativeShares).toContain('cover withdrawals')
-    expect(dictionaries.fr.bankruptcyDescNegativeShares).toContain('couvrir les retraits')
-    expect(dictionaries['zh-CN'].bankruptcyDescNegativeShares).toContain('不足以支付取款')
-    expect(dictionaries['zh-TW'].bankruptcyDescNegativeShares).toContain('不足以支付提款')
   })
 })

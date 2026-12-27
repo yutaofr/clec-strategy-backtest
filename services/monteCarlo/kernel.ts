@@ -165,10 +165,45 @@ export const runPath = (
       if (isSimulatedContributionMonth(month, config)) {
         flow = config.contributionAmount
         const qldFlow = flow * contributionWeights.qld
+        const qldBefore = qld
         qqq += (flow * contributionWeights.qqq) / qqqClose
         qld += qldFlow / qldClose
         cash += flow * contributionWeights.cash
-        yearInflow += qldFlow
+
+        // What one asset cannot pay comes from cash, then QQQ, then QLD
+        if (flow < 0) {
+          if (cash < 0 || qqq < 0 || qld < 0) {
+            let shortfall =
+              Math.max(0, -cash) + Math.max(0, -qqq) * qqqClose + Math.max(0, -qld) * qldClose
+
+            const cashUsed = Math.min(Math.max(0, cash), shortfall)
+            cash = Math.max(0, cash) - cashUsed
+            shortfall -= cashUsed
+
+            const qqqValue = Math.max(0, qqq) * qqqClose
+            if (qqqValue <= shortfall) {
+              shortfall -= qqqValue
+              qqq = 0
+            } else {
+              qqq -= shortfall / qqqClose
+              shortfall = 0
+            }
+
+            const qldValue = Math.max(0, qld) * qldClose
+            if (qldValue <= shortfall) {
+              shortfall -= qldValue
+              qld = 0
+            } else {
+              qld -= shortfall / qldClose
+              shortfall = 0
+            }
+
+            if (shortfall > 0) cash = -shortfall
+          }
+          yearInflow += (qld - qldBefore) * qldClose
+        } else {
+          yearInflow += qldFlow
+        }
       }
     }
 
@@ -212,17 +247,13 @@ export const runPath = (
 
     if (flow > 0) invested += flow
 
-    // 2b. The account ran out of cash or shares
-    if (cash < -ACCOUNTING_EPSILON) {
-      bankruptcyReason = 'NEGATIVE_CASH'
+    // 2b. Nothing was left to pay the withdrawal with
+    if (Math.min(cash, qqq, qld) < -ACCOUNTING_EPSILON) {
+      bankruptcyReason = 'ASSETS_DEPLETED'
     } else {
-      if (cash < 0) cash = 0
-      if (qqq < -ACCOUNTING_EPSILON || qld < -ACCOUNTING_EPSILON) {
-        bankruptcyReason = 'NEGATIVE_SHARES'
-      } else {
-        if (qqq < 0) qqq = 0
-        if (qld < 0) qld = 0
-      }
+      cash = Math.max(0, cash)
+      qqq = Math.max(0, qqq)
+      qld = Math.max(0, qld)
     }
 
     // A withdrawal that empties the account was never paid out in full, so it does not count
