@@ -1,0 +1,18 @@
+name: Quote source check
+on:
+  push:
+    branches: [claude/quote-source-check]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          t(){ echo "== $1"; curl -s -m 25 "${@:3}" -A 'Mozilla/5.0' "$2" -w '\n[%{http_code}] %{time_total}s\n' | iconv -c -t utf-8 | tail -c 700; }
+          for s in %5ENDX QQQ QLD 513100.SS 00662.TW 009800.TW 00670L.TW; do t "yahoo $s" "https://query1.finance.yahoo.com/v8/finance/chart/$s?range=5d&interval=1d"; done
+          t twse 'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL' | tail -c 300
+          t twse1 'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00670L&response=json'
+          t sina 'https://hq.sinajs.cn/list=sh513100' -e https://finance.sina.com.cn
+          t tencent 'https://qt.gtimg.cn/q=sh513100'
+          t emkline 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.513100&fields1=f1&fields2=f51,f52,f53,f54,f55&klt=101&fqt=0&end=20261231&lmt=8'
+          t emnav 'https://api.fund.eastmoney.com/f10/lsjz?fundCode=513100&pageIndex=1&pageSize=5' -e https://fundf10.eastmoney.com/
