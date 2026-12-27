@@ -961,7 +961,7 @@ export const dictionaries: Record<Language, Translations> = {
     openReleaseNotes: '查看各版本的更新内容',
     rel_1_7_0_field: '提款有了单独的输入框，可选每月或每年 1 月提款。定投不再接受负数。',
     rel_1_7_0_order:
-      '提款统一先用现金，再卖 QQQ，最后卖 QLD。以前是按定投分配比例卖出，所以旧方案的回测结果和蒙特卡洛的取款上限可能和以前不同。',
+      '提款统一先用现金，再卖 QQQ，最后卖 QLD。以前是按定投分配比例卖出，所以旧方案的回测结果和蒙特卡洛的提款上限可能和以前不同。',
     rel_1_7_0_convert:
       '旧方案会自动转换，例如定投 -2,000 会变成提款 2,000。按季提款平均分到每月，按年提款改到 1 月。',
     rel_1_7_0_notes: '点版本号可以查看各版本的更新内容。',
@@ -1030,7 +1030,7 @@ export const dictionaries: Record<Language, Translations> = {
     recoveryMonths: '个月',
     bankruptcyAlert: '破产警报',
     bankruptcyDescLtv: '以下策略未能满足适足率检查 (负债 > Max LTV) 并已被清算：',
-    bankruptcyDescDepleted: '以下策略为支付取款已卖光全部资产：',
+    bankruptcyDescDepleted: '以下策略为支付提款已卖光全部资产：',
     bankruptcyDescMixed: '以下策略未能通过偿付能力检查并已被清算：',
     bankruptcyReasonLtv: '超出 LTV 上限',
     bankruptcyReasonDepleted: '资产取完',
@@ -1077,7 +1077,7 @@ export const dictionaries: Record<Language, Translations> = {
     math_title: '绩效指标数学模型',
     math_cagr: '复合年均增长率 (CAGR · TWR)',
     math_cagr_expl:
-      '策略本身的年化涨幅，从首次入金的月份开始，用单位净值计算。旧版按账户余额计算，会把新投入的本金也当成收益，所以有定投时旧数字偏高。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      '策略本身的年化涨幅，从首次入金的月份开始，用单位净值计算。旧版按账户余额计算，会把新投入的本金也当成收益，所以有定投时旧数字偏高。（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_cagr_formula: 'CAGR = (期末单位净值 / 期初单位净值)^(1/年数) - 1',
     math_irr: '内部收益率 (IRR)',
     math_irr_expl:
@@ -1085,19 +1085,19 @@ export const dictionaries: Record<Language, Translations> = {
     math_irr_formula: 'NPV = Σ (现金流_t / (1 + IRR)^t) = 0',
     math_dd: '最大回撤 (Max Drawdown)',
     math_dd_expl:
-      '在选定周期内，从某个高点到之后低点的最大跌幅。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      '在选定周期内，从某个高点到之后低点的最大跌幅。（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_dd_formula: 'MaxDD = (单位净值峰值 - 单位净值谷值) / 单位净值峰值',
     math_sharpe: '夏普比率 (Sharpe Ratio)',
     math_sharpe_expl:
-      '衡量风险调整后的收益，即每承受一单位波动能换来多少超额回报，按单位净值的月度涨跌计算。月度波动几乎为零时（标准差 ≤ 1e-9，例如纯现金）记为 0。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      '衡量风险调整后的收益，即每承受一单位波动能换来多少超额回报，按单位净值的月度涨跌计算。月度波动几乎为零时（标准差 ≤ 1e-9，例如纯现金）记为 0。（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_sharpe_formula: 'Sharpe = (平均回报率 - 无风险利率) / 回报率标准差',
     math_calmar: '卡玛比率 (TWR)',
     math_calmar_expl:
-      '衡量收益与最大回撤风险的比值。收益和回撤都用单位净值计算，口径一致、可以直接比较。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      '衡量收益与最大回撤风险的比值。收益和回撤都用单位净值计算，口径一致、可以直接比较。（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_calmar_formula: 'CalmarRatio = CAGR (TWR) / 最大回撤 (TWR)',
     math_pain: '痛苦指数 (Ulcer Index)',
     math_pain_expl:
-      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（按单位净值 TWR 计算，已剔除定投、取款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
+      '衡量回撤的深度和持续时间。不同于最大回撤只记录单点最差情况，痛苦指数捕捉了处于亏损状态的“累积压力”。数值越低表示投资过程越平稳舒适。（按单位净值 TWR 计算，已剔除定投、提款和借款本金的进出，但包含贷款利息和杠杆的影响。）',
     math_pain_formula: 'Pain Index = √[ Σ(当日回撤%^2) / 样本总数 ]',
     // Return vs risk chart
     rr_title: '收益与风险对比',
@@ -1195,11 +1195,11 @@ export const dictionaries: Record<Language, Translations> = {
     historicalReferenceNote: '仅供历史路径复盘参考，历史业绩无法预测或代表未来收益。',
     // Unit NAV (TWR) vs account cash flows
     twrRiskSectionNote:
-      '按单位净值 (TWR) 计算：定投、取款和借款本金都不算作盈亏，贷款利息和杠杆影响则计入。',
+      '按单位净值 (TWR) 计算：定投、提款和借款本金都不算作盈亏，贷款利息和杠杆影响则计入。',
     twrRatioSectionNote: '按单位净值 (TWR) 计算：收益和风险都已剔除外部资金进出。',
     tableBasisLegend:
       '分隔线左侧：单位净值 (TWR)，看策略本身表现；右侧：账户资金流 (IRR / $)，看你实际赚了多少。',
-    drawdownBasisSubtitle: '按单位净值 (TWR) 计算，定投不会掩盖下跌，取款也不会被当成下跌。',
+    drawdownBasisSubtitle: '按单位净值 (TWR) 计算，定投不会掩盖下跌，提款也不会被当成下跌。',
     annualReturnsBasisSubtitle: '按单位净值 (TWR) 计算的自然年回报。',
     growthModeEquity: '账户净资产 ($)',
     growthModeUnitNav: '单位净值 (TWR)',
@@ -1213,14 +1213,14 @@ export const dictionaries: Record<Language, Translations> = {
     solvencyWipeoutSubNotice: '以下策略未被清算，但曾经穿仓。当前余额不代表原有投资已恢复：',
     statusNavWipedOut: '曾穿仓（单位净值已归零）',
     statusDepleted: '{month} 取完',
-    depletionText: '和 {plan} 一样取款，如果全买 QQQ，钱会在{month}取完。',
-    depletionNote: '基准的收益和风险按 QQQ 本身的涨跌计算，不受取款影响。',
+    depletionText: '和 {plan} 一样提款，如果全买 QQQ，钱会在{month}取完。',
+    depletionNote: '基准的收益和风险按 QQQ 本身的涨跌计算，不受提款影响。',
     leverageTwrCardHint: '受质押杠杆放大，请同时查看 IRR、期末余额和 LTV。',
     leverageTwrTableHint:
       '质押杠杆会放大年化 (TWR)、夏普比率和卡玛比率，请结合 IRR、期末余额和 LTV 一起看。',
     math_twr: '单位净值 (TWR)',
     math_twr_expl:
-      '和基金净值一样，从 1 开始。定投、取款和质押借款只改变份额，不改变净值；价格涨跌、现金利息和贷款利息才改变净值。一旦穿仓，净值会一直保持 0，即使之后入金让余额重新变多。',
+      '和基金净值一样，从 1 开始。定投、提款和质押借款只改变份额，不改变净值；价格涨跌、现金利息和贷款利息才改变净值。一旦穿仓，净值会一直保持 0，即使之后入金让余额重新变多。',
     math_twr_formula:
       '单位净值_t = 单位净值_(t-1) × (净资产_t - F_t) / 净资产_(t-1)，其中 F_t = C_t - W_t（存入减去取出，取出包含借出的贷款本金）',
     // Monte Carlo
@@ -1248,7 +1248,7 @@ export const dictionaries: Record<Language, Translations> = {
     mc_col_balance: '期末余额',
     mc_col_drawdown: '最大回撤',
     mc_col_range: '中位数 / 最差 5%',
-    mc_col_limit: '取款 / 借款上限',
+    mc_col_limit: '提款 / 借款上限',
     mc_col_limit_hint: '未计通胀',
     mc_limit_monthly: '{amount}/月',
     mc_limit_yearly: '每年借 {amount}',
@@ -1256,13 +1256,13 @@ export const dictionaries: Record<Language, Translations> = {
     mc_limit_pending: '计算中…',
     mc_limit_none: '无',
     mc_limit_base: '破产概率已达 {p}',
-    mc_withdrawal_note: '取款上限按停止定投、每月取相同金额计算。现金用完后先卖 QQQ，再卖 QLD。',
+    mc_withdrawal_note: '提款上限按停止定投、每月取相同金额计算。现金用完后先卖 QQQ，再卖 QLD。',
     mc_loan_note: '借款上限按每年 1 月借款一次计算。',
     mc_details: '详情',
     mc_details_hint: '破产时间与原因、亏损概率、余额走势',
     mc_view_plan: '方案',
     mc_loss: '亏损概率',
-    mc_loss_desc: '期末余额与累计取款之和低于累计投入。',
+    mc_loss_desc: '期末余额与累计提款之和低于累计投入。',
     mc_ruin_title: '破产时间与原因',
     mc_ruin_subtitle: '截至每年年末的累计破产概率。',
     mc_ruin_none: '{paths} 条走势均未破产。',

@@ -437,7 +437,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
 
             <div>
               <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-slate-600 font-medium">DCA (QQQ)</span>
+                <span className="text-slate-600 font-medium">QQQ</span>
                 <span className="font-mono font-semibold text-blue-700 tabular-nums">
                   {profile.config.contributionQqqWeight}%
                 </span>
@@ -462,7 +462,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
 
             <div>
               <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-slate-600 font-medium">DCA (QLD)</span>
+                <span className="text-slate-600 font-medium">QLD (2x)</span>
                 <span className="font-mono font-semibold text-violet-700 tabular-nums">
                   {profile.config.contributionQldWeight}%
                 </span>
