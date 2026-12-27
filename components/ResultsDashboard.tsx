@@ -19,6 +19,7 @@ import {
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
 import { getNavHistory } from '../services/navHistory'
+import { getCashExposure } from '../services/cashExposure'
 import { getUnitNavRankable } from '../services/solvencyBanner'
 import { formatUnitNavTick, getCleanAxisConfig } from '../services/chartAxis'
 import { calculateAnnualReturns, computeDrawdownSeries } from '../services/financeMath'
@@ -278,14 +279,10 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
     () =>
       results
         .map((res) => {
-          const data = res.history.map((h) => ({
-            date: h.date,
-            cashPct: h.totalValue > 0 ? (h.cashBalance / h.totalValue) * 100 : 0,
-            equityPct: h.totalValue > 0 ? 100 - (h.cashBalance / h.totalValue) * 100 : 0,
-            cashAmount: h.cashBalance,
-          }))
+          const data = getCashExposure(res.history)
           const maxCash = Math.max(...data.map((d) => d.cashPct))
-          return { res, data, hasCash: maxCash > 0.5 }
+          const hasDebt = data.some((d) => d.debtAmount > 0)
+          return { res, data, hasCash: maxCash > 0.5, hasDebt }
         })
         .filter((item) => item.hasCash),
     [results],
@@ -691,7 +688,7 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
-              {cashCharts.map(({ res, data }) => (
+              {cashCharts.map(({ res, data, hasDebt }) => (
                 <div
                   key={res.strategyName}
                   className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/85 shadow-card flex flex-col"
@@ -723,6 +720,8 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
                           />
                           <YAxis
                             yAxisId="left"
+                            domain={[0, 100]}
+                            ticks={[0, 25, 50, 75, 100]}
                             tick={{ fontSize: 10, fill: '#64748B' }}
                             axisLine={false}
                             tickLine={false}
@@ -770,6 +769,19 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
                             name={t('cashAmount')}
                             isAnimationActive={false}
                           />
+                          {hasDebt && (
+                            <Line
+                              yAxisId="right"
+                              type="monotone"
+                              dataKey="debtAmount"
+                              stroke="#DC2626"
+                              strokeWidth={2}
+                              strokeDasharray="4 3"
+                              dot={false}
+                              name={t('debtAmount')}
+                              isAnimationActive={false}
+                            />
+                          )}
                         </ComposedChart>
                       )}
                     </ChartFrame>
