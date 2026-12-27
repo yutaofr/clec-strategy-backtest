@@ -68,11 +68,10 @@ describe('buildLadder', () => {
       drawdown: 0.1032,
       deepestClose: 0.1984,
       deepestIntraday: 0.2022,
-      next: 22,
+      next: 25,
+      peak: 31224.47,
     })
     expect(result?.levels.map((level) => level.hit)).toEqual([
-      'close',
-      'close',
       'close',
       'close',
       'close',
@@ -80,25 +79,24 @@ describe('buildLadder', () => {
       null,
       null,
       null,
-      null,
     ])
   })
 
   it('converts each level into reference prices', () => {
-    expect(pricesAt(buildLadder(state(), SATURDAY), 22)).toMatchObject({
-      QQQ: 592.14,
-      QLD: 57.54,
-      '513100': 1.956,
-      '00662': 20.7,
-      '009800': 11.21,
-      '00670L': 127.1,
+    expect(pricesAt(buildLadder(state(), SATURDAY), 25)).toMatchObject({
+      QQQ: 569.36,
+      QLD: 52.33,
+      '513100': 1.881,
+      '00662': 19.9,
+      '009800': 10.77,
+      '00670L': 115.65,
     })
   })
 
   it('marks mainland prices below the next daily limit', () => {
     const fund = buildLadder(state(), SATURDAY)?.markets.cn.funds.find((f) => f.code === '513100')
-    // The limit is 2.024: the 18% level (2.056) is allowed, the 20% level (2.006) is not
-    expect(fund?.belowLimit?.slice(4, 6)).toEqual([false, true])
+    // The limit is 2.024: the 15% level (2.132) is allowed, the 20% level (2.006) is not
+    expect(fund?.belowLimit?.slice(2, 4)).toEqual([false, true])
   })
 
   it('starts over after a new high', () => {
@@ -106,12 +104,12 @@ describe('buildLadder', () => {
     next.index = summarizeIndex([...history(), { date: '2026-12-26', close: 32000, low: 31000 }])
     const result = buildLadder(next, SATURDAY)
     expect(result?.drawdown).toBe(0)
-    expect(result?.next).toBe(10)
+    expect(result?.next).toBe(5)
   })
 
-  it('never exposes index levels or market prices', () => {
+  it('shows the peak but never the latest index level or market prices', () => {
     const text = JSON.stringify(buildLadder(state(), SATURDAY))
-    for (const secret of ['31224', '28003', '27865', '680.84', '77.81', '2.249', '169.9']) {
+    for (const secret of ['28003', '27865', '680.84', '77.81', '2.249', '169.9']) {
       expect(text).not.toContain(secret)
     }
   })

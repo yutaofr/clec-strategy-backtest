@@ -3,7 +3,7 @@ import { useTranslation } from '../../services/i18n'
 import type { LadderResult } from '../../services/ladder/ladder'
 import { fill, formatDate, formatDrawdown } from './format'
 
-const SCALE_END = 30
+const SCALE_END = 40
 
 const position = (percent: number): string =>
   `${(Math.min(Math.max(percent, 0), SCALE_END) / SCALE_END) * 100}%`
@@ -104,7 +104,10 @@ export const LadderSummary: React.FC<{ ladder: LadderResult }> = ({ ladder }) =>
           <Fact label={t('ladderDeepestClose')} value={formatDrawdown(deepestClose)} />
         </p>
         <p className="text-xs leading-relaxed text-slate-600">
-          {fill(t('ladderPeak'), { date: formatDate(ladder.peakDate, language, true) })}
+          {fill(t('ladderPeak'), {
+            points: ladder.peak.toLocaleString(language, { minimumFractionDigits: 2 }),
+            date: formatDate(ladder.peakDate, language, true),
+          })}
         </p>
       </div>
     </section>

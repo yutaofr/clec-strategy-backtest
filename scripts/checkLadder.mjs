@@ -1,4 +1,4 @@
-// Fails when the live site lacks add-on prices for the latest close, so that GitHub sends an email.
+// Fails when the live site lacks reference prices for the latest close, so that GitHub sends an email.
 // Usage: node scripts/checkLadder.mjs [address]
 const url = process.argv[2] ?? 'https://clecbt.dpdns.org/api/ladder.json'
 const ATTEMPTS = 3
@@ -25,7 +25,7 @@ for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 }
 
 if (problems.length > 0) {
-  console.error('Add-on prices are hidden on the site.')
+  console.error('Reference prices are hidden on the site.')
   process.exit(1)
 }
 console.log('Every market shows prices for its latest close.')

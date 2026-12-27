@@ -27,7 +27,7 @@ export const MainlandFunds: React.FC<{ data: LadderMarket; ladder: LadderResult 
       <div
         role="group"
         aria-label={t('ladderChooseLevel')}
-        className="grid grid-cols-5 gap-1.5 mb-3"
+        className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 mb-3"
       >
         {levels.map((level) => {
           const state = levelState(level.percent, level.hit, next)

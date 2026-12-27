@@ -1,6 +1,7 @@
 import { latestSession, type MarketId } from './calendar.js'
 
-export const LEVELS = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+/** Drops of the index from its peak. 35% is about the deepest since 2010 (36% in October 2022). */
+export const LEVELS = [5, 10, 15, 20, 25, 30, 35]
 const PEAK_WINDOW_YEARS = 3
 
 /** A market without its latest close this long after closing shows no prices. */
@@ -67,7 +68,7 @@ export type LevelHit = 'close' | 'intraday' | null
 export interface LadderFund {
   code: string
   prices: number[] // One per level; empty while the fund's close is unconfirmed
-  belowLimit?: boolean[] // True where the next session's price limit refuses the order
+  belowLimit?: boolean[] // True where the next session's price limit rules the price out
 }
 
 export interface LadderMarket {
@@ -76,9 +77,10 @@ export interface LadderMarket {
   funds: LadderFund[]
 }
 
-/** What visitors receive: our own reference figures, never index levels or market prices. */
+/** What visitors receive: the index's peak and our own reference figures, but no market prices. */
 export interface LadderResult {
   date: string
+  peak: number // Highest close in 36 months, in index points
   peakDate: string
   drawdown: number
   deepestClose: number
@@ -179,6 +181,7 @@ export const buildLadder = (state: LadderState, now: Date): LadderResult | null 
 
   return {
     date: index.date,
+    peak: Number(index.peak.toFixed(2)),
     peakDate: index.peakDate,
     drawdown: drawdown(close),
     deepestClose: drawdown(index.lowestClose),

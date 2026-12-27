@@ -1,4 +1,4 @@
-name: Add-on prices are current
+name: Drawdown reference prices are current
 
 on:
   schedule:

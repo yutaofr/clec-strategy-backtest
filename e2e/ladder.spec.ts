@@ -34,26 +34,27 @@ const open = async (page: Page, state: LadderState, language = 'EN'): Promise<vo
 test('shows the drawdown and every market on a computer', async ({ page }) => {
   await open(page, STATE)
   await expect(page.getByText('-10.3%')).toBeVisible()
-  const next = page.getByTestId('ladder-us').getByRole('row', { name: /^22%/ })
-  await expect(next).toContainText('592.14')
-  await expect(next).toContainText('57.54')
+  await expect(page.getByText('31,224.47 points')).toBeVisible()
+  const next = page.getByTestId('ladder-us').getByRole('row', { name: /^25%/ })
+  await expect(next).toContainText('569.36')
+  await expect(next).toContainText('52.33')
   await expect(next).toContainText('Next')
   await expect(page.getByTestId('ladder-tw')).toBeVisible()
 
   const mainland = page.getByTestId('ladder-cn')
   await expect(mainland.getByRole('row')).toHaveCount(13)
-  await expect(mainland.getByRole('row', { name: /513100/ })).toContainText('1.956')
+  await expect(mainland.getByRole('row', { name: /513100/ })).toContainText('1.881')
   await expect(mainland.getByRole('status')).toContainText('lower price limit')
   await mainland.getByRole('button', { name: /^10%/ }).click()
   await expect(mainland.getByRole('row', { name: /513100/ })).toContainText('2.257')
   await expect(mainland.getByRole('status')).toBeEmpty()
 })
 
-test('never shows index levels or market prices', async ({ page }) => {
+test('never shows the latest index level or market prices', async ({ page }) => {
   await open(page, STATE)
   await expect(page.getByTestId('ladder-us')).toBeVisible()
   const html = await page.content()
-  for (const price of ['28003', '31224', '680.84', '77.81', '2.249']) {
+  for (const price of ['28003', '28,003', '680.84', '77.81', '2.249']) {
     expect(html).not.toContain(price)
   }
 })
@@ -112,6 +113,6 @@ test('links to the backtest and back without loading its chart code', async ({ p
 
   await page.getByRole('link', { name: 'Backtest', exact: true }).click()
   await expect(page.getByTestId('solvency-banner')).toBeVisible({ timeout: 15000 })
-  await page.getByRole('link', { name: 'Add-on prices' }).click()
+  await page.getByRole('link', { name: 'Nasdaq-100 drawdown levels' }).click()
   await expect(page.getByTestId('ladder-us')).toBeVisible()
 })

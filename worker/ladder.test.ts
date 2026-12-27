@@ -46,7 +46,7 @@ describe('ladder endpoint', () => {
     const { get, requests } = failing()
     const response = await serveLadder(storeWith({ state: JSON.stringify(FRESH) }), NOW, get)
     const { ladder } = (await response.json()) as { ladder: { next: number } }
-    expect(ladder.next).toBe(22)
+    expect(ladder.next).toBe(25)
     expect(requests).toEqual([])
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=60')
   })

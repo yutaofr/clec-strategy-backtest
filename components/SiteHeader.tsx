@@ -89,7 +89,7 @@ export const SiteNav: React.FC<SiteNavProps> = ({ current, placement }) => {
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`
-          : `flex-1 min-h-[44px] px-2 border-b-2 ${
+          : `flex-auto min-h-[44px] px-2 border-b-2 ${
               active ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-600'
             }`
         return (
