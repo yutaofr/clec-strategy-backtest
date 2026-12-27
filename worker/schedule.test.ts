@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { MarketId } from '../services/ladder/calendar'
+import { latestSession, type MarketId } from '../services/ladder/calendar'
 import { GRACE_MINUTES } from '../services/ladder/ladder'
 import { pendingMarkets } from '../services/ladder/refresh'
 
@@ -35,6 +35,18 @@ describe('update schedule', () => {
     })
     expect(attempts.length).toBeGreaterThanOrEqual(2)
     expect(attempts.every((run) => isPending(market, run))).toBe(true)
+  })
+
+  it.each<[MarketId, string, string]>([
+    ['us', '2027-01-06', '21:00'],
+    ['us', '2027-07-07', '20:00'],
+    ['cn', '2027-07-07', '07:00'],
+    ['tw', '2027-07-07', '05:30'],
+  ])('never takes a price from %s before the close on %s', (market, day, closeUtc) => {
+    const close = Date.parse(`${day}T${closeUtc}:00Z`)
+    const early = runsOn(day).filter((run) => run.getTime() < close)
+    expect(early.length).toBeGreaterThan(0)
+    expect(early.every((run) => latestSession(market, run, 0) < day)).toBe(true)
   })
 
   it.each([

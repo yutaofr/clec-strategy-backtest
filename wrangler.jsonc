@@ -18,7 +18,8 @@
   // UTC. Two runs after each close, in summer and winter time, and one before each opening.
   "triggers": {
     "crons": [
-      "20,50 5-7 * * MON-FRI", // Taipei closes at 5:30, Shanghai and Shenzhen at 7:00
+      "50 5,7 * * MON-FRI", // Taipei closes at 5:30, Shanghai and Shenzhen at 7:00
+      "20 6,7 * * MON-FRI",
       "25,50 20,21 * * MON-FRI", // New York closes at 20:00 in summer, 21:00 in winter
       "0 0,13 * * MON-FRI", // Before Taipei opens at 1:00, and New York at 13:30 or 14:30
     ],
