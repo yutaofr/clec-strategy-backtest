@@ -38,7 +38,7 @@ const cumulativeInvestedByYear = (config: AssetConfig, years: number): number[] 
   let invested = Math.max(0, config.initialCapital)
   for (let month = 0; month < years * 12; month++) {
     if (isSimulatedContributionMonth(month, config)) {
-      invested += Math.max(0, config.contributionAmount)
+      invested += config.contributionAmount
     }
     if (month % 12 === 11) totals.push(invested)
   }

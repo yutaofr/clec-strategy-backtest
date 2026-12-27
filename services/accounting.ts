@@ -63,6 +63,23 @@ export const isContributionMonth = (
   return monthIndex % config.contributionIntervalMonths === 0
 }
 
+/** Withdrawals never happen in the first month: the initial capital is what is left to invest. */
+export const isWithdrawalMonth = (
+  date: string,
+  monthIndex: number,
+  config: AssetConfig,
+): boolean => {
+  if (monthIndex === 0) return false
+  return config.withdrawalIntervalMonths !== 12 || date.substring(5, 7) === '01'
+}
+
+export const getContribution = (date: string, monthIndex: number, config: AssetConfig): number =>
+  isContributionMonth(date, monthIndex, config) ? config.contributionAmount : 0
+
+export const getWithdrawal = (date: string, monthIndex: number, config: AssetConfig): number =>
+  isWithdrawalMonth(date, monthIndex, config) ? (config.withdrawalAmount ?? 0) : 0
+
+/** Money added by the investor this month, minus money withdrawn. */
 export const getExternalStrategyFlow = (
   date: string,
   monthIndex: number,
@@ -72,11 +89,7 @@ export const getExternalStrategyFlow = (
     return config.initialCapital
   }
 
-  if (isContributionMonth(date, monthIndex, config)) {
-    return config.contributionAmount
-  }
-
-  return 0
+  return getContribution(date, monthIndex, config) - getWithdrawal(date, monthIndex, config)
 }
 
 export interface BalanceSheetRow {

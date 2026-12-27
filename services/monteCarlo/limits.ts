@@ -34,8 +34,9 @@ const planSearch = (config: AssetConfig): Search => {
       maxSteps: 1000,
       withAmount: (amount) => ({
         ...config,
-        contributionAmount: -amount,
-        contributionIntervalMonths: 1,
+        contributionAmount: 0,
+        withdrawalAmount: amount,
+        withdrawalIntervalMonths: 1,
       }),
     }
   }
@@ -110,7 +111,7 @@ export const findPlanLimit = (
 
   // Without borrowing or withdrawals nothing can ruin a plan
   let baseRuin = 0
-  if (config.leverage.enabled && config.contributionAmount < 0) {
+  if (config.leverage.enabled && (config.withdrawalAmount ?? 0) > 0) {
     isWithin(0, paths)
     baseRuin = ruinedAt.reduce((count, steps) => count + (steps === 0 ? 1 : 0), 0) / paths
   }

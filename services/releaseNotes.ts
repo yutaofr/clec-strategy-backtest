@@ -1,0 +1,34 @@
+export interface Release {
+  version: string
+  date: string // YYYY-MM-DD
+  changes: string[] // Translation keys
+}
+
+/** Newest first. The first entry must match the version in package.json. */
+export const RELEASES: Release[] = [
+  {
+    version: '1.7.0',
+    date: '2026-12-27',
+    changes: ['rel_1_7_0_field', 'rel_1_7_0_order', 'rel_1_7_0_convert', 'rel_1_7_0_notes'],
+  },
+  {
+    version: '1.6.2',
+    date: '2026-12-27',
+    changes: ['rel_1_6_2_sell'],
+  },
+  {
+    version: '1.6.1',
+    date: '2026-12-27',
+    changes: ['rel_1_6_1_benchmark', 'rel_1_6_1_return', 'rel_1_6_1_speed'],
+  },
+  {
+    version: '1.6.0',
+    date: '2026-12-25',
+    changes: ['rel_1_6_0_note', 'rel_1_6_0_data'],
+  },
+  {
+    version: '1.5.1',
+    date: '2026-12-25',
+    changes: ['rel_1_5_1_scatter', 'rel_1_5_1_mc', 'rel_1_5_1_twr'],
+  },
+]

@@ -97,7 +97,10 @@ describe('runMonteCarlo', () => {
   })
 
   it('counts every ruined path', () => {
-    const [summary] = runMonteCarlo(requestOf([planOf({ contributionAmount: -50_000 })]), factors)
+    const [summary] = runMonteCarlo(
+      requestOf([planOf({ contributionAmount: 0, withdrawalAmount: 50_000 })]),
+      factors,
+    )
     expect(summary.ruinProbability).toBe(1)
     expect(summary.finalBalance).toEqual({ p5: 0, p25: 0, p50: 0, p75: 0, p95: 0 })
     expect(summary.maxDrawdown.p5).toBe(100)
@@ -108,7 +111,11 @@ describe('runMonteCarlo', () => {
       leverage: { ...config.leverage, enabled: true, withdrawValue: 8, maxLtv: 60 },
     }
     const [borrower, spender, saver] = runMonteCarlo(
-      requestOf([planOf(borrowing), planOf({ contributionAmount: -2000 }), planOf()]),
+      requestOf([
+        planOf(borrowing),
+        planOf({ contributionAmount: 0, withdrawalAmount: 2000 }),
+        planOf(),
+      ]),
       factors,
     )
 

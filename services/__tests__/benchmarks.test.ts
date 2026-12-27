@@ -10,9 +10,10 @@ import { getNavWipeoutDate } from '../solvencyBanner'
 
 const marketData = filterMarketDataByMonthWindow(MARKET_DATA, '2000-03', '2026-12')
 
-const createConfig = (contributionAmount: number): AssetConfig => ({
+const createConfig = (withdrawalAmount: number): AssetConfig => ({
   initialCapital: 1000000,
-  contributionAmount,
+  contributionAmount: 0,
+  withdrawalAmount,
   contributionIntervalMonths: 1,
   yearlyContributionMonth: 12,
   qqqWeight: 40,
@@ -35,16 +36,17 @@ const createConfig = (contributionAmount: number): AssetConfig => ({
   },
 })
 
-const run = (contributionAmount: number): SimulationResult =>
-  runBenchmarkBacktest(marketData, createConfig(contributionAmount))
+const run = (withdrawalAmount: number): SimulationResult =>
+  runBenchmarkBacktest(marketData, createConfig(withdrawalAmount))
 
 describe('buildBenchmarkProfile', () => {
   it('holds nothing but QQQ, unleveraged, with the money moves of the plan', () => {
-    const { name, config } = buildBenchmarkProfile(createConfig(-2000))
+    const { name, config } = buildBenchmarkProfile(createConfig(2000))
     expect(name).toBe('Benchmark: QQQ')
     expect(config).toMatchObject({
       initialCapital: 1000000,
-      contributionAmount: -2000,
+      contributionAmount: 0,
+      withdrawalAmount: 2000,
       qqqWeight: 100,
       qldWeight: 0,
       contributionQqqWeight: 100,
@@ -55,7 +57,7 @@ describe('buildBenchmarkProfile', () => {
 })
 
 describe('runBenchmarkBacktest', () => {
-  const qqq = run(-2000)
+  const qqq = run(2000)
   const heldQqq = run(0)
 
   it('reports when withdrawals used up a benchmark instead of calling it bankrupt', () => {

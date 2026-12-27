@@ -90,8 +90,13 @@ const arbConfig = (): fc.Arbitrary<AssetConfig> =>
     ),
     contributionAmount: fc.oneof(
       fc.constant(0),
-      fc.double({ min: -5000, max: 5000, noNaN: true, noDefaultInfinity: true }),
+      fc.double({ min: 0, max: 5000, noNaN: true, noDefaultInfinity: true }),
     ),
+    withdrawalAmount: fc.oneof(
+      fc.constant(0),
+      fc.double({ min: 0, max: 5000, noNaN: true, noDefaultInfinity: true }),
+    ),
+    withdrawalIntervalMonths: fc.constantFrom(1, 12),
     contributionIntervalMonths: fc.constantFrom(1, 3, 12),
     yearlyContributionMonth: fc.integer({ min: 1, max: 12 }),
     qqqWeight: fc.integer({ min: 0, max: 100 }),
@@ -140,13 +145,13 @@ const buildIndependentCashFlows = (
   const flows = new Array<number>(marketData.length).fill(0)
   for (let i = 0; i < marketData.length; i++) {
     const row = marketData[i]
-    const external =
-      i === 0
-        ? config.initialCapital
-        : isIndepContributionMonth(row.date, i, config)
-          ? config.contributionAmount
-          : 0
-    flows[i] -= external
+    const contribution = isIndepContributionMonth(row.date, i, config)
+      ? config.contributionAmount
+      : 0
+    const isWithdrawing =
+      i > 0 && (config.withdrawalIntervalMonths === 1 || row.date.substring(5, 7) === '01')
+    const withdrawal = isWithdrawing ? (config.withdrawalAmount ?? 0) : 0
+    flows[i] -= i === 0 ? config.initialCapital : contribution - withdrawal
 
     if (config.leverage.enabled && (i === 0 || parseInt(row.date.substring(5, 7), 10) - 1 === 0)) {
       const qqqVal = history[i].shares.QQQ * row.qqqClose
@@ -280,7 +285,7 @@ describe('invariants property-based tests (fast-check)', () => {
           const config: AssetConfig = {
             ...baseConfig,
             initialCapital: positiveInitialCapital,
-            contributionAmount: Math.max(0, baseConfig.contributionAmount),
+            withdrawalAmount: 0,
             leverage: {
               ...baseConfig.leverage,
               enabled: true,
@@ -509,7 +514,7 @@ describe('invariants property-based tests (fast-check)', () => {
           strategyType,
           marketData,
           initialCapital,
-          contributionAmount,
+          investorFlow,
           contributionIntervalMonths,
           yearlyContributionMonth,
           leverageEnabled,
@@ -520,7 +525,9 @@ describe('invariants property-based tests (fast-check)', () => {
             withdrawType === 'PERCENT' ? rawWithdrawValue % 15 : rawWithdrawValue
           const config: AssetConfig = {
             initialCapital,
-            contributionAmount,
+            contributionAmount: Math.max(0, investorFlow),
+            withdrawalAmount: Math.max(0, -investorFlow),
+            withdrawalIntervalMonths: 1,
             contributionIntervalMonths,
             yearlyContributionMonth,
             qqqWeight: 50,
@@ -757,6 +764,7 @@ describe('invariants property-based tests (fast-check)', () => {
             ...rawConfig,
             initialCapital,
             contributionAmount: 0,
+            withdrawalAmount: 0,
             leverage: { ...rawConfig.leverage, enabled: false },
           }
           const { history, isBankrupt } = runBacktest(
