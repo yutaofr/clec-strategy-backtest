@@ -63,7 +63,7 @@ const SectionHeading: React.FC<{ title: string; note?: string }> = ({ title, not
   </div>
 )
 
-export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
+const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
   results,
   backtestStartMonth,
   backtestEndMonth,
@@ -1087,3 +1087,6 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     </div>
   )
 }
+
+/** Editing a profile leaves the results unchanged, so it must not redraw them */
+export const ResultsDashboard = React.memo(ResultsDashboardView)
