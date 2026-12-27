@@ -41,13 +41,13 @@ test('shows the drawdown and every market on a computer', async ({ page }) => {
   await expect(next).toContainText('Next')
   await expect(page.getByTestId('ladder-tw')).toBeVisible()
 
-  const mainland = page.getByTestId('ladder-cn')
-  await expect(mainland.getByRole('row')).toHaveCount(13)
-  await expect(mainland.getByRole('row', { name: /513100/ })).toContainText('1.881')
-  await expect(mainland.getByRole('status')).toContainText('lower price limit')
-  await mainland.getByRole('button', { name: /^10%/ }).click()
-  await expect(mainland.getByRole('row', { name: /513100/ })).toContainText('2.257')
-  await expect(mainland.getByRole('status')).toBeEmpty()
+  const qdii = page.getByTestId('ladder-cn')
+  await expect(qdii.getByRole('row')).toHaveCount(13)
+  await expect(qdii.getByRole('row', { name: /513100/ })).toContainText('1.881')
+  await expect(qdii.getByRole('status')).toContainText('lower price limit')
+  await qdii.getByRole('button', { name: /^10%/ }).click()
+  await expect(qdii.getByRole('row', { name: /513100/ })).toContainText('2.257')
+  await expect(qdii.getByRole('status')).toBeEmpty()
 })
 
 test('never shows the latest index level or market prices', async ({ page }) => {

@@ -5,7 +5,7 @@ import type { LadderResult } from '../../services/ladder/ladder'
 import { BrandMark, LanguageSwitch, SiteNav } from '../SiteHeader'
 import { fill, formatDate } from './format'
 import { LadderSummary } from './LadderSummary'
-import { MainlandFunds } from './MainlandFunds'
+import { QdiiFunds } from './QdiiFunds'
 import { MarketTable } from './MarketTable'
 import { useLadder } from './useLadder'
 
@@ -49,7 +49,7 @@ const MarketCard: React.FC<{ market: MarketId; ladder: LadderResult; shown: bool
       {!data.fresh && (
         <p className="py-6 text-sm text-slate-600 leading-relaxed">{t('ladderOutdated')}</p>
       )}
-      {data.fresh && market === 'cn' && <MainlandFunds data={data} ladder={ladder} />}
+      {data.fresh && market === 'cn' && <QdiiFunds data={data} ladder={ladder} />}
       {data.fresh && market !== 'cn' && <MarketTable market={market} data={data} ladder={ladder} />}
     </section>
   )

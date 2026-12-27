@@ -4,7 +4,7 @@ import { buildLadder, FUNDS } from '../ladder'
 import { pendingMarkets, refreshLadder } from '../refresh'
 import {
   confirmCloses,
-  parseSinaMainland,
+  parseSinaAShare,
   parseTencent,
   parseTwseDaily,
   parseTwseLive,
@@ -106,13 +106,13 @@ describe('reading each source', () => {
     ).toEqual({ QQQ: 680.84 })
   })
 
-  it('reads Sina’s mainland quotes', () => {
+  it('reads Sina’s A-share quotes', () => {
     const text =
       'var hq_str_sh513100="纳指ETF国泰,2.252,2.239,2.249,2.262,2.229,2.249,2.250,237519680,532335920.000,449800,2.249,201800,2.248,264100,2.247,39200,2.246,226400,2.245,1471200,2.250,1282900,2.251,633100,2.252,552700,2.253,783300,2.254,2026-12-25,15:34:58,00,D|360400|810539.60";'
-    expect(parseSinaMainland(text, '2026-12-25').closes).toEqual({ '513100': 2.249 })
+    expect(parseSinaAShare(text, '2026-12-25').closes).toEqual({ '513100': 2.249 })
   })
 
-  it('reads the Taiwan exchange’s own two services', () => {
+  it('reads the TWSE’s own two services', () => {
     const daily = JSON.stringify({
       data: [
         [

@@ -10,7 +10,7 @@ const BUTTON_STYLES: Record<LevelState, string> = {
   open: 'bg-white border-slate-300 text-slate-900',
 }
 
-export const MainlandFunds: React.FC<{ data: LadderMarket; ladder: LadderResult }> = ({
+export const QdiiFunds: React.FC<{ data: LadderMarket; ladder: LadderResult }> = ({
   data,
   ladder,
 }) => {

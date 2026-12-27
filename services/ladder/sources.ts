@@ -93,7 +93,7 @@ const collect = (
   ),
 })
 
-const mainlandSymbol = (code: string): string => (code.startsWith('5') ? 'sh' : 'sz') + code
+const aShareSymbol = (code: string): string => (code.startsWith('5') ? 'sh' : 'sz') + code
 
 export const parseTencent = (text: string, date: string): MarketCloses =>
   collect(
@@ -112,7 +112,7 @@ export const parseTencent = (text: string, date: string): MarketCloses =>
 const tencent = async (get: FetchText, symbols: string[], date: string): Promise<MarketCloses> =>
   parseTencent(await get(`https://qt.gtimg.cn/q=${symbols.join(',')}`, { gbk: true }), date)
 
-export const parseSinaMainland = (text: string, date: string): MarketCloses =>
+export const parseSinaAShare = (text: string, date: string): MarketCloses =>
   collect(
     date,
     quotedLines(text).map(({ symbol, body }) => {
@@ -121,14 +121,14 @@ export const parseSinaMainland = (text: string, date: string): MarketCloses =>
     }),
   )
 
-const sinaMainland = async (get: FetchText, date: string): Promise<MarketCloses> => {
-  const symbols = codesOf('cn').map(mainlandSymbol)
+const sinaAShare = async (get: FetchText, date: string): Promise<MarketCloses> => {
+  const symbols = codesOf('cn').map(aShareSymbol)
   const url = `https://hq.sinajs.cn/list=${symbols.join(',')}`
   const text = await get(url, { gbk: true, referer: 'https://finance.sina.com.cn/' })
-  return parseSinaMainland(text, date)
+  return parseSinaAShare(text, date)
 }
 
-// ---------------------------------------------------------------- Taiwan Stock Exchange
+// ---------------------------------------------------------------- TWSE
 
 export const parseTwseDaily = (text: string, date: string): number | null => {
   const { data = [] } = JSON.parse(text) as { data?: string[][] }
@@ -208,8 +208,8 @@ export const fetchCloses = async (
         ),
     },
     cn: {
-      tencent: () => tencent(get, codes.map(mainlandSymbol), date),
-      sina: () => sinaMainland(get, date),
+      tencent: () => tencent(get, codes.map(aShareSymbol), date),
+      sina: () => sinaAShare(get, date),
     },
     tw: {
       twse: () => twseDaily(get, date),

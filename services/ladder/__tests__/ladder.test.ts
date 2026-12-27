@@ -93,7 +93,7 @@ describe('buildLadder', () => {
     })
   })
 
-  it('marks mainland prices below the next daily limit', () => {
+  it('marks A-share prices below the next daily limit', () => {
     const fund = buildLadder(state(), SATURDAY)?.markets.cn.funds.find((f) => f.code === '513100')
     // The limit is 2.024: the 15% level (2.132) is allowed, the 20% level (2.006) is not
     expect(fund?.belowLimit?.slice(2, 4)).toEqual([false, true])
@@ -122,7 +122,7 @@ describe('freshness', () => {
   })
 
   it('hides only the market that missed its close', () => {
-    // Monday 28 December: Taiwan closed 13:30, one hour ago
+    // Monday 28 December: the TWSE closed 13:30, one hour ago
     const result = buildLadder(state(), new Date('2026-12-28T06:31:00Z'))
     expect(result?.markets.tw).toMatchObject({ fresh: false, funds: [] })
     expect(result?.markets.cn.fresh).toBe(true)
