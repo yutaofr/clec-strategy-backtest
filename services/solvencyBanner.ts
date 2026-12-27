@@ -3,14 +3,10 @@ import { getNavHistory } from './navHistory'
 
 export type BankruptcyDescKey =
   | 'bankruptcyDescLtv'
-  | 'bankruptcyDescNegativeCash'
-  | 'bankruptcyDescNegativeShares'
+  | 'bankruptcyDescDepleted'
   | 'bankruptcyDescMixed'
 
-export type BankruptcyReasonLabelKey =
-  | 'bankruptcyReasonLtv'
-  | 'bankruptcyReasonNegativeCash'
-  | 'bankruptcyReasonNegativeShares'
+export type BankruptcyReasonLabelKey = 'bankruptcyReasonLtv' | 'bankruptcyReasonDepleted'
 
 export const getBankruptcyReasonLabelKey = (
   reason: BankruptcyReason | null | undefined,
@@ -18,10 +14,8 @@ export const getBankruptcyReasonLabelKey = (
   switch (reason) {
     case 'LTV_EXCEEDED':
       return 'bankruptcyReasonLtv'
-    case 'NEGATIVE_CASH':
-      return 'bankruptcyReasonNegativeCash'
-    case 'NEGATIVE_SHARES':
-      return 'bankruptcyReasonNegativeShares'
+    case 'ASSETS_DEPLETED':
+      return 'bankruptcyReasonDepleted'
     default:
       return null
   }
@@ -45,10 +39,8 @@ export const getBankruptcyDescKey = (bankruptStrategies: SimulationResult[]): Ba
   switch (firstReason) {
     case 'LTV_EXCEEDED':
       return 'bankruptcyDescLtv'
-    case 'NEGATIVE_CASH':
-      return 'bankruptcyDescNegativeCash'
-    case 'NEGATIVE_SHARES':
-      return 'bankruptcyDescNegativeShares'
+    case 'ASSETS_DEPLETED':
+      return 'bankruptcyDescDepleted'
     default:
       return 'bankruptcyDescMixed'
   }

@@ -141,24 +141,3 @@ export const findPlanLimit = (
 
   return { measure, baseRuin, step, cap: toAmount(maxSteps), amounts }
 }
-
-export type WithdrawalSource = 'QQQ' | 'QLD' | 'CASH'
-
-/**
- * What a plan's withdrawals are taken from, when that is only part of what it holds. Such a plan
- * counts as ruined once that part runs out. Yearly rebalancing refills it, so it does not apply.
- */
-export const findPartialWithdrawalSources = ({
-  strategyType,
-  config,
-}: MonteCarloPlan): WithdrawalSource[] => {
-  if (strategyType === 'REBALANCE' || config.leverage.enabled) return []
-  const { initialWeights: held, contributionWeights: sold } = compilePlan(strategyType, config)
-  const parts: [WithdrawalSource, number, number][] = [
-    ['QQQ', held.qqq, sold.qqq],
-    ['QLD', held.qld, sold.qld],
-    ['CASH', held.cash, sold.cash],
-  ]
-  const leavesSomething = parts.some(([, heldWeight, soldWeight]) => heldWeight > 0 && !soldWeight)
-  return leavesSomething ? parts.filter((part) => part[2] > 0).map(([source]) => source) : []
-}

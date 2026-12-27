@@ -1008,7 +1008,7 @@ describe('simulationEngine - Comprehensive Matrix', () => {
         runBacktest(data, strategyNoRebalance, ltvConfig, 'Month0Ltv'),
         runBacktest(data, drainCash, createCashConfig(), 'Month0Cash'),
       ]
-      expect(runs.map((r) => r.bankruptcyReason)).toEqual(['LTV_EXCEEDED', 'NEGATIVE_CASH'])
+      expect(runs.map((r) => r.bankruptcyReason)).toEqual(['LTV_EXCEEDED', 'ASSETS_DEPLETED'])
       for (const result of runs) {
         expect(result.bankruptcyDate).toBe(data[0].date)
         expect(navOf(result)).toEqual(new Array(6).fill(0))
@@ -1027,7 +1027,7 @@ describe('simulationEngine - Comprehensive Matrix', () => {
       }
     })
 
-    it('zeroes NAV and units from the month of a mid-run bankruptcy for all 3 reasons', () => {
+    it('zeroes NAV and units from the month of a mid-run bankruptcy whatever the reason', () => {
       const cashConfig = { ...createCashConfig(), initialCapital: 1000, contributionAmount: -400 }
       const sharesConfig = { ...createQqqConfig(), initialCapital: 1000, contributionAmount: -400 }
       const ltvConfig = enableLeverage(createQqqConfig(), { withdrawValue: 5000, maxLtv: 80 })
@@ -1040,8 +1040,8 @@ describe('simulationEngine - Comprehensive Matrix', () => {
         runBacktest(crash, strategyNoRebalance, ltvConfig, 'LtvExceeded'),
       ]
       expect(runs.map((r) => r.bankruptcyReason)).toEqual([
-        'NEGATIVE_CASH',
-        'NEGATIVE_SHARES',
+        'ASSETS_DEPLETED',
+        'ASSETS_DEPLETED',
         'LTV_EXCEEDED',
       ])
       for (const result of runs) {

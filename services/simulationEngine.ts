@@ -308,41 +308,24 @@ export const runBacktest = (
       }
     }
 
-    // 2b. Post-strategy negative cash / shares check (with dust clamping) before leverage
-    if (currentState.cashBalance < -ACCOUNTING_EPSILON) {
+    // 2b. Withdrawals sell every asset before cash goes negative, so a negative balance means
+    // that nothing is left. Rounding dust is cleared instead.
+    const { shares } = currentState
+    if (Math.min(currentState.cashBalance, shares.QQQ, shares.QLD) < -ACCOUNTING_EPSILON) {
       isBankrupt = true
       bankruptcyDate = dataRow.date
-      bankruptcyReason = 'NEGATIVE_CASH'
+      bankruptcyReason = 'ASSETS_DEPLETED'
       currentState.ltv = 0
       if (recordEvents) {
         monthEvents.push({
           type: 'INFO',
-          description: `!!! BANKRUPTCY: Negative Cash Balance (${currentState.cashBalance.toFixed(2)}) !!!`,
+          description: `!!! BANKRUPTCY: Assets Depleted (short by ${Math.max(0, -currentState.cashBalance).toFixed(2)}) !!!`,
         })
       }
-    } else if (currentState.cashBalance < 0) {
-      currentState.cashBalance = 0
-    }
-
-    if (!isBankrupt) {
-      if (
-        currentState.shares.QQQ < -ACCOUNTING_EPSILON ||
-        currentState.shares.QLD < -ACCOUNTING_EPSILON
-      ) {
-        isBankrupt = true
-        bankruptcyDate = dataRow.date
-        bankruptcyReason = 'NEGATIVE_SHARES'
-        currentState.ltv = 0
-        if (recordEvents) {
-          monthEvents.push({
-            type: 'INFO',
-            description: `!!! BANKRUPTCY: Negative Share Balance (QQQ: ${currentState.shares.QQQ.toFixed(6)}, QLD: ${currentState.shares.QLD.toFixed(6)}) !!!`,
-          })
-        }
-      } else {
-        if (currentState.shares.QQQ < 0) currentState.shares.QQQ = 0
-        if (currentState.shares.QLD < 0) currentState.shares.QLD = 0
-      }
+    } else {
+      currentState.cashBalance = Math.max(0, currentState.cashBalance)
+      shares.QQQ = Math.max(0, shares.QQQ)
+      shares.QLD = Math.max(0, shares.QLD)
     }
 
     // 3. Leverage / Pledging Logic (Borrowing on Close, Solvency on Effective Low)

@@ -126,7 +126,7 @@ describe('runMonteCarlo', () => {
       expect(ruin.reasons.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1, 12)
     }
     expect(borrower.ruin?.reasons).toEqual([{ reason: 'LTV_EXCEEDED', share: 1 }])
-    expect(spender.ruin?.reasons).toEqual([{ reason: 'NEGATIVE_SHARES', share: 1 }])
+    expect(spender.ruin?.reasons).toEqual([{ reason: 'ASSETS_DEPLETED', share: 1 }])
     expect(saver.ruin).toBeNull()
   })
 

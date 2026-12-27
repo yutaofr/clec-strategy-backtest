@@ -118,6 +118,19 @@ const SCENARIOS: Record<string, AssetConfig> = {
     yearlyContributionMonth: 6,
   },
   'monthly withdrawals': { ...baseConfig, contributionAmount: -6000, contributionQqqWeight: 50 },
+  'withdrawals from cash, then QQQ, then QLD': {
+    ...baseConfig,
+    contributionAmount: -5000,
+    qqqWeight: 40,
+    qldWeight: 30,
+    contributionQqqWeight: 0,
+  },
+  'withdrawals from QLD first': {
+    ...baseConfig,
+    contributionAmount: -5000,
+    contributionQqqWeight: 0,
+    contributionQldWeight: 100,
+  },
   'weights above 100%': { ...baseConfig, qqqWeight: 90, qldWeight: 60 },
   'expense fields left empty': {
     ...baseConfig,

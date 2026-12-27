@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MARKET_DATA } from '../../constants'
 import { AssetConfig, LeverageConfig, StrategyType } from '../../types'
-import { findPartialWithdrawalSources, findPlanLimit } from '../monteCarlo/limits'
+import { findPlanLimit } from '../monteCarlo/limits'
 import { runMonteCarlo } from '../monteCarlo/runner'
 import { buildReturnFactors } from '../monteCarlo/sampler'
 import { MONTE_CARLO_RUIN_TARGETS, MonteCarloPlan } from '../monteCarlo/types'
@@ -114,9 +114,12 @@ describe('findPlanLimit', () => {
     expect(limit?.amounts).toEqual([50, 50, 50])
   })
 
-  it('reports zero when withdrawals come from something the plan does not hold', () => {
-    const plan = planOf({ qqqWeight: 0, qldWeight: 0 }, 'NO_REBALANCE')
-    expect(findPlanLimit(plan, settings, factors)?.amounts).toEqual([0, 0, 0])
+  it('does not depend on which asset is sold first when only cash is held', () => {
+    const allCash = { qqqWeight: 0, qldWeight: 0 }
+    const sellsQqq = findPlanLimit(planOf(allCash, 'NO_REBALANCE'), settings, factors)
+    const usesCash = planOf({ ...allCash, contributionQqqWeight: 0 }, 'NO_REBALANCE')
+    expect(sellsQqq?.amounts[0]).toBeGreaterThan(0)
+    expect(sellsQqq).toEqual(findPlanLimit(usesCash, settings, factors))
   })
 
   it('has no limit without capital, and scales its steps to the capital', () => {
@@ -124,20 +127,5 @@ describe('findPlanLimit', () => {
     const few = { ...settings, paths: 20 }
     expect(findPlanLimit(planOf(), few, factors)?.step).toBe(50)
     expect(findPlanLimit(planOf({ initialCapital: 700 }), few, factors)?.step).toBe(1)
-  })
-})
-
-describe('findPartialWithdrawalSources', () => {
-  it('names what is sold when other holdings are left alone', () => {
-    expect(findPartialWithdrawalSources(planOf({}, 'SMART'))).toEqual(['QQQ'])
-    const cashOnly = { contributionQqqWeight: 0 }
-    expect(findPartialWithdrawalSources(planOf(cashOnly, 'NO_REBALANCE'))).toEqual(['CASH'])
-  })
-
-  it('is empty when everything held is sold, refilled, or borrowed against', () => {
-    const allQqq = { qqqWeight: 100, qldWeight: 0 }
-    expect(findPartialWithdrawalSources(planOf(allQqq, 'NO_REBALANCE'))).toEqual([])
-    expect(findPartialWithdrawalSources(planOf())).toEqual([])
-    expect(findPartialWithdrawalSources(planOf(borrowing(), 'SMART'))).toEqual([])
   })
 })
