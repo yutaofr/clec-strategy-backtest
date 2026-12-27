@@ -60,4 +60,14 @@ test.describe('Self-Hosted Assets & China Network Readiness', () => {
       expect(response.headers()['content-type']).toMatch(/^image\//)
     }
   })
+
+  test('serves robots.txt and a not-found page that leads home', async ({ page, request }) => {
+    const robots = await request.get('/robots.txt')
+    expect(robots.headers()['content-type']).toMatch(/^text\/plain/)
+    expect(await robots.text()).toContain('User-agent: *')
+
+    await page.goto('/404.html')
+    await page.getByRole('link').click()
+    await expect(page.locator('table').first()).toBeVisible()
+  })
 })

@@ -189,6 +189,8 @@ const MainApp = () => {
   const [reportResult, setReportResult] = useState<SimulationResult | null>(null)
 
   const [isSidebarOpen, setSidebarOpen] = useState(() => {
+    // On a phone the panel covers the results, so it starts closed
+    if (window.innerWidth < 1024) return false
     const saved = localStorage.getItem('app_sidebar_open')
     return saved !== null ? saved === 'true' : true
   })
@@ -226,12 +228,6 @@ const MainApp = () => {
     }
     mediaQuery.addListener(syncViewport)
     return () => mediaQuery.removeListener(syncViewport)
-  }, [])
-
-  useEffect(() => {
-    if (window.innerWidth < 1024) {
-      setSidebarOpen(false)
-    }
   }, [])
 
   useEffect(() => {
