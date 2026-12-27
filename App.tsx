@@ -160,7 +160,7 @@ const VersionButton = ({ className, onClick }: { className: string; onClick: () 
       onClick={onClick}
       title={t('openReleaseNotes')}
       aria-label={`v${version}, ${t('openReleaseNotes')}`}
-      className={`${className} items-center h-9 px-2 rounded-lg text-xs font-mono text-slate-500 underline decoration-dotted decoration-slate-400 underline-offset-4 hover:text-slate-900 hover:bg-slate-100 transition-colors duration-150 flex-shrink-0`}
+      className={`${className} items-center h-10 sm:h-9 px-2.5 sm:px-2 rounded-lg text-xs font-mono text-slate-500 underline decoration-dotted decoration-slate-400 underline-offset-4 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 transition-colors duration-150 flex-shrink-0`}
     >
       v{version}
     </button>
@@ -445,7 +445,7 @@ const MainApp = () => {
                 {t('appTitle')}
               </h1>
               <VersionButton
-                className="hidden sm:inline-flex -ml-2"
+                className="hidden sm:inline-flex"
                 onClick={() => setShowReleaseNotes(true)}
               />
             </div>
@@ -504,7 +504,10 @@ const MainApp = () => {
             <div className="flex items-center gap-2">
               <BrandMark />
               <span className="font-bold text-sm text-slate-900">{t('profiles')}</span>
-              <VersionButton className="sm:hidden" onClick={() => setShowReleaseNotes(true)} />
+              <VersionButton
+                className="inline-flex sm:hidden"
+                onClick={() => setShowReleaseNotes(true)}
+              />
             </div>
             <button
               type="button"

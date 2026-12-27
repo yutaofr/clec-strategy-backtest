@@ -65,11 +65,19 @@ for (const [device, width] of [
     await expect(dialog).toHaveCount(0)
 
     if (device === 'phone') await page.locator('header button').first().click()
-    await page.getByRole('button', { name: `v${version}` }).click()
+    const versionButton = page.getByRole('button', { name: `v${version}` })
+    await versionButton.click()
     await expect(dialog.getByRole('heading', { name: version })).toBeVisible()
     await expect(dialog).toContainText('提款统一先用现金')
 
+    await expect(dialog).toBeFocused()
+    for (const key of ['Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key)
+      await expect(dialog.locator(':focus')).toHaveCount(1)
+    }
+
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
+    await expect(versionButton).toBeFocused()
   })
 }

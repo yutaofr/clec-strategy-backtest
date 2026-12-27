@@ -7,8 +7,6 @@ import {
   Percent,
   TrendingUp,
   Wallet,
-  PieChart,
-  Coins,
   Landmark,
   Info,
   AlertOctagon,
@@ -189,7 +187,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
           )}
         </section>
 
-        {/* Capital & Recurring Investment */}
+        {/* Starting Capital & Target Allocation */}
         <section className="bg-white rounded-xl border border-slate-200/85 p-3.5 shadow-subtle space-y-3.5">
           <div className="grid grid-cols-1 gap-3">
             <div>
@@ -197,7 +195,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 htmlFor="initial-capital-input"
                 className="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1.5"
               >
-                <DollarSign className="w-3.5 h-3.5 text-slate-500" />
+                <DollarSign className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 {t('initialCapital')}
               </label>
               <input
@@ -213,11 +211,15 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
             </div>
 
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1.5">
-                <Percent className="w-3.5 h-3.5 text-slate-500" />
+              <label
+                htmlFor="cash-yield-input"
+                className="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1.5"
+              >
+                <Percent className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 {t('cashYield')}
               </label>
               <input
+                id="cash-yield-input"
                 type="number"
                 inputMode="decimal"
                 step="0.1"
@@ -230,140 +232,18 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-              {t('recurringInv')}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className={LABEL_CLASS}>{t('amount')}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  value={profile.config.contributionAmount}
-                  onChange={(e) =>
-                    onUpdateProfile(profile.id, {
-                      contributionAmount: Math.max(0, Number(e.target.value)),
-                    })
-                  }
-                  className={`${INPUT_CLASS} font-mono`}
-                />
-              </div>
-              <div>
-                <label className={LABEL_CLASS}>{t('freq')}</label>
-                <select
-                  value={profile.config.contributionIntervalMonths}
-                  onChange={(e) =>
-                    onUpdateProfile(profile.id, {
-                      contributionIntervalMonths: Number(e.target.value),
-                    })
-                  }
-                  className={INPUT_CLASS}
-                >
-                  <option value={1}>{t('monthly')}</option>
-                  <option value={3}>{t('quarterly')}</option>
-                  <option value={12}>{t('yearly')}</option>
-                </select>
-              </div>
-            </div>
-
-            {profile.config.contributionIntervalMonths === 12 && (
-              <div>
-                <label className={LABEL_CLASS}>{t('contributionMonth')}</label>
-                <select
-                  value={profile.config.yearlyContributionMonth || 12}
-                  onChange={(e) =>
-                    onUpdateProfile(profile.id, { yearlyContributionMonth: Number(e.target.value) })
-                  }
-                  className={INPUT_CLASS}
-                >
-                  <option value={1}>{t('month_jan')}</option>
-                  <option value={2}>{t('month_feb')}</option>
-                  <option value={3}>{t('month_mar')}</option>
-                  <option value={4}>{t('month_apr')}</option>
-                  <option value={5}>{t('month_may')}</option>
-                  <option value={6}>{t('month_jun')}</option>
-                  <option value={7}>{t('month_jul')}</option>
-                  <option value={8}>{t('month_aug')}</option>
-                  <option value={9}>{t('month_sep')}</option>
-                  <option value={10}>{t('month_oct')}</option>
-                  <option value={11}>{t('month_nov')}</option>
-                  <option value={12}>{t('month_dec')}</option>
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <Wallet className="w-3.5 h-3.5 text-amber-600" />
-              {t('withdrawals')}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label htmlFor="withdrawal-amount-input" className={LABEL_CLASS}>
-                  {t('amount')}
-                </label>
-                <input
-                  id="withdrawal-amount-input"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  value={profile.config.withdrawalAmount ?? 0}
-                  onChange={(e) =>
-                    onUpdateProfile(profile.id, {
-                      withdrawalAmount: Math.max(0, Number(e.target.value)),
-                    })
-                  }
-                  className={`${INPUT_CLASS} font-mono`}
-                />
-              </div>
-              <div>
-                <label htmlFor="withdrawal-frequency-select" className={LABEL_CLASS}>
-                  {t('freq')}
-                </label>
-                <select
-                  id="withdrawal-frequency-select"
-                  value={profile.config.withdrawalIntervalMonths ?? 1}
-                  onChange={(e) =>
-                    onUpdateProfile(profile.id, {
-                      withdrawalIntervalMonths: Number(e.target.value),
-                    })
-                  }
-                  className={INPUT_CLASS}
-                >
-                  <option value={1}>{t('monthly')}</option>
-                  <option value={12}>{t('yearly')}</option>
-                </select>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {profile.config.withdrawalIntervalMonths === 12 && `${t('withdrawalYearlyHint')} `}
-              {t('withdrawalHint')}
-            </p>
-          </div>
-        </section>
-
-        {/* Target & Contribution Allocations */}
-        <section className="bg-white rounded-xl border border-slate-200/85 p-3.5 shadow-subtle space-y-5">
-          {/* Target Portfolio Allocation */}
-          <div className="space-y-3">
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                <PieChart className="w-3.5 h-3.5 text-blue-600" />
-                {t('targetAllocation')}
-              </div>
+              <span className="text-xs font-medium text-slate-700">{t('targetAllocation')}</span>
               <span className="text-xs font-mono text-emerald-700 tabular-nums">
                 {t('cash')} {cashWeight.toFixed(0)}%
               </span>
             </div>
 
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px">
+            <div
+              aria-hidden="true"
+              className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px"
+            >
               {profile.config.qqqWeight > 0 && (
                 <div
                   className="h-full bg-blue-600 transition-[width] duration-150"
@@ -395,6 +275,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 type="range"
                 min="0"
                 max="100"
+                aria-label={`${t('targetAllocation')} QQQ`}
                 value={profile.config.qqqWeight}
                 onChange={(e) => {
                   const val = Number(e.target.value)
@@ -419,6 +300,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 type="range"
                 min="0"
                 max="100"
+                aria-label={`${t('targetAllocation')} QLD`}
                 value={profile.config.qldWeight}
                 onChange={(e) => {
                   const val = Number(e.target.value)
@@ -432,20 +314,107 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
               />
             </div>
           </div>
+        </section>
 
-          {/* Contribution Allocation */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
+        {/* Recurring Investment & Contribution Allocation */}
+        <section
+          role="group"
+          aria-labelledby="recurring-inv-heading"
+          className="bg-white rounded-xl border border-slate-200/85 p-3.5 shadow-subtle space-y-3"
+        >
+          <div
+            id="recurring-inv-heading"
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-900"
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+            {t('recurringInv')}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label htmlFor="contribution-amount-input" className={LABEL_CLASS}>
+                {t('amount')}
+              </label>
+              <input
+                id="contribution-amount-input"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                placeholder="0"
+                value={profile.config.contributionAmount || ''}
+                onChange={(e) =>
+                  onUpdateProfile(profile.id, {
+                    contributionAmount:
+                      e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                  })
+                }
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="contribution-frequency-select" className={LABEL_CLASS}>
+                {t('freq')}
+              </label>
+              <select
+                id="contribution-frequency-select"
+                value={profile.config.contributionIntervalMonths}
+                onChange={(e) =>
+                  onUpdateProfile(profile.id, {
+                    contributionIntervalMonths: Number(e.target.value),
+                  })
+                }
+                className={INPUT_CLASS}
+              >
+                <option value={1}>{t('monthly')}</option>
+                <option value={3}>{t('quarterly')}</option>
+                <option value={12}>{t('yearly')}</option>
+              </select>
+            </div>
+          </div>
+
+          {profile.config.contributionIntervalMonths === 12 && (
+            <div>
+              <label htmlFor="contribution-month-select" className={LABEL_CLASS}>
+                {t('contributionMonth')}
+              </label>
+              <select
+                id="contribution-month-select"
+                value={profile.config.yearlyContributionMonth || 12}
+                onChange={(e) =>
+                  onUpdateProfile(profile.id, { yearlyContributionMonth: Number(e.target.value) })
+                }
+                className={INPUT_CLASS}
+              >
+                <option value={1}>{t('month_jan')}</option>
+                <option value={2}>{t('month_feb')}</option>
+                <option value={3}>{t('month_mar')}</option>
+                <option value={4}>{t('month_apr')}</option>
+                <option value={5}>{t('month_may')}</option>
+                <option value={6}>{t('month_jun')}</option>
+                <option value={7}>{t('month_jul')}</option>
+                <option value={8}>{t('month_aug')}</option>
+                <option value={9}>{t('month_sep')}</option>
+                <option value={10}>{t('month_oct')}</option>
+                <option value={11}>{t('month_nov')}</option>
+                <option value={12}>{t('month_dec')}</option>
+              </select>
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                <Coins className="w-3.5 h-3.5 text-violet-600" />
+              <span className="text-xs font-medium text-slate-700">
                 {t('contributionAllocation')}
-              </div>
+              </span>
               <span className="text-xs font-mono text-emerald-700 tabular-nums">
                 {t('dcaCash')} {contribCashWeight.toFixed(0)}%
               </span>
             </div>
 
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px">
+            <div
+              aria-hidden="true"
+              className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px"
+            >
               {profile.config.contributionQqqWeight > 0 && (
                 <div
                   className="h-full bg-blue-600 transition-[width] duration-150"
@@ -477,6 +446,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 type="range"
                 min="0"
                 max="100"
+                aria-label={`${t('contributionAllocation')} QQQ`}
                 value={profile.config.contributionQqqWeight}
                 onChange={(e) => {
                   const val = Number(e.target.value)
@@ -501,6 +471,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 type="range"
                 min="0"
                 max="100"
+                aria-label={`${t('contributionAllocation')} QLD`}
                 value={profile.config.contributionQldWeight}
                 onChange={(e) => {
                   const val = Number(e.target.value)
@@ -513,6 +484,71 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 className="w-full quant-slider"
               />
             </div>
+          </div>
+        </section>
+
+        {/* Withdrawals */}
+        <section
+          role="group"
+          aria-labelledby="withdrawals-heading"
+          className="bg-white rounded-xl border border-slate-200/85 p-3.5 shadow-subtle space-y-3"
+        >
+          <div
+            id="withdrawals-heading"
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-900"
+          >
+            <Wallet className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+            {t('withdrawals')}
+          </div>
+
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="withdrawal-amount-input" className={LABEL_CLASS}>
+                  {t('amount')}
+                </label>
+                <input
+                  id="withdrawal-amount-input"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  placeholder="0"
+                  value={profile.config.withdrawalAmount || ''}
+                  onChange={(e) =>
+                    onUpdateProfile(profile.id, {
+                      withdrawalAmount:
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div>
+                <label htmlFor="withdrawal-frequency-select" className={LABEL_CLASS}>
+                  {t('freq')}
+                </label>
+                <select
+                  id="withdrawal-frequency-select"
+                  value={profile.config.withdrawalIntervalMonths ?? 1}
+                  onChange={(e) =>
+                    onUpdateProfile(profile.id, {
+                      withdrawalIntervalMonths: Number(e.target.value),
+                    })
+                  }
+                  className={INPUT_CLASS}
+                >
+                  <option value={1}>{t('monthly')}</option>
+                  <option value={12}>{t('yearly')}</option>
+                </select>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {profile.config.withdrawalIntervalMonths === 12 && (
+                <span className="block">{t('withdrawalYearlyHint')}</span>
+              )}
+              <span className="block">{t('withdrawalHint')}</span>
+            </p>
           </div>
         </section>
 

@@ -157,7 +157,7 @@ export const dictionaries: Record<Language, Translations> = {
     rel_1_7_0_order:
       'Withdrawals are always paid from cash first, then by selling QQQ, then QLD. They used to follow the contribution allocation, so older plans may now give different results, as may the withdrawal limit in the Monte Carlo simulation.',
     rel_1_7_0_convert:
-      'Older plans are converted automatically: a contribution of -2,000 becomes a withdrawal of 2,000. Quarterly withdrawals become monthly, and yearly ones move to January.',
+      'Older plans are converted automatically: a contribution of -2,000 becomes a withdrawal of 2,000. Quarterly withdrawals are split evenly into monthly ones, and yearly ones move to January.',
     rel_1_7_0_notes: 'Click the version number to see what changed.',
     rel_1_6_2_sell:
       'When a withdrawal uses up the cash, QQQ is sold, then QLD. A plan is bankrupt only when nothing is left.',
@@ -559,7 +559,7 @@ export const dictionaries: Record<Language, Translations> = {
     rel_1_7_0_order:
       'Les retraits sont toujours pris d’abord sur le cash, puis en vendant le QQQ, puis le QLD. Ils suivaient auparavant l’allocation des versements : les anciens profils peuvent donc donner des résultats différents, tout comme la limite de retrait de la simulation Monte Carlo.',
     rel_1_7_0_convert:
-      'Les anciens profils sont convertis automatiquement : un versement de -2 000 devient un retrait de 2 000. Les retraits trimestriels deviennent mensuels et les retraits annuels passent en janvier.',
+      'Les anciens profils sont convertis automatiquement : un versement de -2 000 devient un retrait de 2 000. Les retraits trimestriels sont répartis à parts égales sur chaque mois et les retraits annuels passent en janvier.',
     rel_1_7_0_notes: 'Cliquez sur le numéro de version pour voir les changements.',
     rel_1_6_2_sell:
       'Quand un retrait épuise le cash, le QQQ est vendu, puis le QLD. Un profil n’est en faillite que lorsqu’il ne reste plus rien.',
@@ -959,11 +959,11 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: '每年 1 月提款。',
     releaseNotes: '更新内容',
     openReleaseNotes: '查看各版本的更新内容',
-    rel_1_7_0_field: '提款有了单独的输入框，可以选每月或每年（每年 1 月）。定投不再接受负数。',
+    rel_1_7_0_field: '提款有了单独的输入框，可选每月或每年 1 月提款。定投不再接受负数。',
     rel_1_7_0_order:
       '提款统一先用现金，再卖 QQQ，最后卖 QLD。以前是按定投分配比例卖出，所以旧方案的回测结果和蒙特卡洛的取款上限可能和以前不同。',
     rel_1_7_0_convert:
-      '旧方案会自动转换，例如定投 -2,000 会变成提款 2,000。按季提款改为每月提款，按年提款改到 1 月。',
+      '旧方案会自动转换，例如定投 -2,000 会变成提款 2,000。按季提款平均分到每月，按年提款改到 1 月。',
     rel_1_7_0_notes: '点版本号可以查看各版本的更新内容。',
     rel_1_6_2_sell: '提款用完现金后，先卖 QQQ，再卖 QLD，全部卖完才算破产。',
     rel_1_6_1_benchmark: '基准只保留 QQQ。提款把基准的钱取完时，会写明是哪个月，不再显示为破产。',
@@ -1335,11 +1335,11 @@ export const dictionaries: Record<Language, Translations> = {
     withdrawalYearlyHint: '每年 1 月提款。',
     releaseNotes: '更新內容',
     openReleaseNotes: '查看各版本的更新內容',
-    rel_1_7_0_field: '提款有了單獨的輸入框，可以選每月或每年（每年 1 月）。定期定額不再接受負數。',
+    rel_1_7_0_field: '提款有了單獨的輸入框，可選每月或每年 1 月提款。定期定額不再接受負數。',
     rel_1_7_0_order:
       '提款統一先用現金，再賣 QQQ，最後賣 QLD。以前是按定投分配比例賣出，所以舊方案的回測結果和蒙地卡羅的提款上限可能和以前不同。',
     rel_1_7_0_convert:
-      '舊方案會自動轉換，例如定期定額 -2,000 會變成提款 2,000。按季提款改為每月提款，按年提款改到 1 月。',
+      '舊方案會自動轉換，例如定期定額 -2,000 會變成提款 2,000。按季提款平均分到每月，按年提款改到 1 月。',
     rel_1_7_0_notes: '點版本號可以查看各版本的更新內容。',
     rel_1_6_2_sell: '提款用完現金後，先賣 QQQ，再賣 QLD，全部賣完才算破產。',
     rel_1_6_1_benchmark: '基準只保留 QQQ。提款把基準的錢領完時，會寫明是哪個月，不再顯示為破產。',
