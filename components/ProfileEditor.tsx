@@ -29,6 +29,8 @@ const INPUT_CLASS =
 
 const LABEL_CLASS = 'block text-xs font-medium text-slate-600 mb-1.5'
 
+const toNonNegative = (input: string): number => Math.max(0, Number(input))
+
 export const ProfileEditor: React.FC<ProfileEditorProps> = ({
   profile,
   profileColors,
@@ -158,9 +160,11 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     <input
                       type="number"
                       inputMode="decimal"
+                      min="0"
                       value={profile.config.annualExpenseAmount ?? ''}
                       onChange={(e) => {
-                        const val = e.target.value === '' ? undefined : Number(e.target.value)
+                        const val =
+                          e.target.value === '' ? undefined : toNonNegative(e.target.value)
                         onUpdateProfile(profile.id, { annualExpenseAmount: val })
                       }}
                       placeholder="200"
@@ -173,9 +177,10 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <input
                     type="number"
                     inputMode="numeric"
+                    min="0"
                     value={profile.config.cashCoverageYears ?? ''}
                     onChange={(e) => {
-                      const val = e.target.value === '' ? undefined : Number(e.target.value)
+                      const val = e.target.value === '' ? undefined : toNonNegative(e.target.value)
                       onUpdateProfile(profile.id, { cashCoverageYears: val })
                     }}
                     placeholder="15"
@@ -202,9 +207,10 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 id="initial-capital-input"
                 type="number"
                 inputMode="numeric"
+                min="0"
                 value={profile.config.initialCapital}
                 onChange={(e) =>
-                  onUpdateProfile(profile.id, { initialCapital: Number(e.target.value) })
+                  onUpdateProfile(profile.id, { initialCapital: toNonNegative(e.target.value) })
                 }
                 className={`${INPUT_CLASS} font-mono`}
               />
@@ -223,9 +229,10 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 type="number"
                 inputMode="decimal"
                 step="0.1"
+                min="0"
                 value={profile.config.cashYieldAnnual}
                 onChange={(e) =>
-                  onUpdateProfile(profile.id, { cashYieldAnnual: Number(e.target.value) })
+                  onUpdateProfile(profile.id, { cashYieldAnnual: toNonNegative(e.target.value) })
                 }
                 className={`${INPUT_CLASS} font-mono`}
               />
@@ -344,8 +351,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                 value={profile.config.contributionAmount || ''}
                 onChange={(e) =>
                   onUpdateProfile(profile.id, {
-                    contributionAmount:
-                      e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                    contributionAmount: toNonNegative(e.target.value),
                   })
                 }
                 className={`${INPUT_CLASS} font-mono`}
@@ -516,8 +522,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   value={profile.config.withdrawalAmount || ''}
                   onChange={(e) =>
                     onUpdateProfile(profile.id, {
-                      withdrawalAmount:
-                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                      withdrawalAmount: toNonNegative(e.target.value),
                     })
                   }
                   className={`${INPUT_CLASS} font-mono`}
@@ -588,9 +593,10 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   type="number"
                   inputMode="decimal"
                   step="0.1"
+                  min="0"
                   value={profile.config.leverage.interestRate}
                   onChange={(e) =>
-                    onUpdateLeverage(profile.id, { interestRate: Number(e.target.value) })
+                    onUpdateLeverage(profile.id, { interestRate: toNonNegative(e.target.value) })
                   }
                   className={`${INPUT_CLASS} font-mono`}
                 />
@@ -749,9 +755,10 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     type="number"
                     inputMode="decimal"
                     step="0.1"
+                    min="0"
                     value={profile.config.leverage.withdrawValue}
                     onChange={(e) =>
-                      onUpdateLeverage(profile.id, { withdrawValue: Number(e.target.value) })
+                      onUpdateLeverage(profile.id, { withdrawValue: toNonNegative(e.target.value) })
                     }
                     className="w-24 flex-shrink-0 h-10 lg:h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-base lg:text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none transition-[border-color,box-shadow] duration-150 font-mono tabular-nums"
                   />
@@ -764,9 +771,12 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                       type="number"
                       inputMode="decimal"
                       step="0.1"
+                      min="0"
                       value={profile.config.leverage.inflationRate || 0}
                       onChange={(e) =>
-                        onUpdateLeverage(profile.id, { inflationRate: Number(e.target.value) })
+                        onUpdateLeverage(profile.id, {
+                          inflationRate: toNonNegative(e.target.value),
+                        })
                       }
                       className={`${INPUT_CLASS} font-mono`}
                     />

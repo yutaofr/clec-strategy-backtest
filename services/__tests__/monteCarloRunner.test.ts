@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MARKET_DATA } from '../../constants'
 import { AssetConfig } from '../../types'
-import { buildReturnFactors } from '../monteCarlo/sampler'
+import { FIELDS_PER_MONTH, buildReturnFactors } from '../monteCarlo/sampler'
 import { runMonteCarlo, takePercentiles } from '../monteCarlo/runner'
 import { startMonteCarlo } from '../monteCarlo/client'
 import { MonteCarloPlan, MonteCarloRequest, MonteCarloWorkerMessage } from '../monteCarlo/types'
@@ -38,6 +38,15 @@ const planOf = (overrides: Partial<AssetConfig> = {}, name = 'Plan'): MonteCarlo
   color: '#2563eb',
   strategyType: 'NO_REBALANCE',
   config: { ...config, ...overrides },
+})
+
+const withoutInterest = (plan: MonteCarloPlan): MonteCarloPlan => ({
+  ...plan,
+  config: {
+    ...plan.config,
+    cashYieldAnnual: 0,
+    leverage: { ...plan.config.leverage, interestRate: 0 },
+  },
 })
 
 const requestOf = (plans: MonteCarloPlan[], seed = 1): MonteCarloRequest => ({
@@ -104,6 +113,33 @@ describe('runMonteCarlo', () => {
     expect(summary.ruinProbability).toBe(1)
     expect(summary.finalBalance).toEqual({ p5: 0, p25: 0, p50: 0, p75: 0, p95: 0 })
     expect(summary.maxDrawdown.p5).toBe(100)
+  })
+
+  it('does not count a loan that triggers liquidation as money received', () => {
+    const borrow = (withdrawValue: number) =>
+      planOf({
+        contributionAmount: 0,
+        leverage: {
+          ...config.leverage,
+          enabled: true,
+          maxLtv: 50,
+          withdrawType: 'FIXED',
+          withdrawValue,
+        },
+      })
+    const tooMuch = config.initialCapital * 1.2
+    const [summary] = runMonteCarlo(requestOf([borrow(tooMuch)]), factors)
+    expect(summary.ruinProbability).toBe(1)
+    expect(summary.lossProbability).toBe(1)
+
+    // A loan the account survives does count
+    const flat = new Float64Array(120 * FIELDS_PER_MONTH).fill(1)
+    const [kept] = runMonteCarlo(
+      requestOf([borrow(config.initialCapital * 0.01)].map(withoutInterest)),
+      flat,
+    )
+    expect(kept.ruinProbability).toBe(0)
+    expect(kept.lossProbability).toBe(0)
   })
 
   it('says when and why plans are ruined', () => {

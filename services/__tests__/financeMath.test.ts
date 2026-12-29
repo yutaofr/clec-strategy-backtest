@@ -3,6 +3,7 @@ import {
   calculateCAGR,
   calculateMaxDrawdown,
   calculateSharpeRatio,
+  calculateWorstYearReturn,
   calculateVolatility,
   calculateDownsideVolatility,
   calculateIRR,
@@ -617,5 +618,95 @@ describe('annualized volatility', () => {
     expect(calculateVolatility([])).toBe(0)
     expect(calculateVolatility(alternating.slice(0, 2))).toBe(0)
     expect(calculateDownsideVolatility(alternating.slice(0, 2))).toBe(0)
+  })
+})
+
+describe('Sharpe Ratio risk-free rate', () => {
+  // Average monthly return `average`, every month 1 point above or below it
+  const historyAround = (average: number) => {
+    let unitNav = 1
+    const steps = [0.01, -0.01, 0.01, -0.01]
+    return [
+      makeState({ unitNav }),
+      ...steps.map((step) => makeState({ unitNav: (unitNav *= 1 + average + step) })),
+    ]
+  }
+
+  it('is 0 for a portfolio that earns exactly the cash yield', () => {
+    const monthlyYield = Math.pow(1.06, 1 / 12) - 1
+    expect(calculateSharpeRatio(historyAround(monthlyYield), 6)).toBeCloseTo(0, 10)
+  })
+
+  it('compares monthly returns with the monthly cash yield', () => {
+    const monthlyYield = Math.pow(1.04, 1 / 12) - 1
+    const expected = ((0.02 - monthlyYield) / 0.01) * Math.sqrt(12)
+    expect(calculateSharpeRatio(historyAround(0.02), 4)).toBeCloseTo(expected, 10)
+  })
+})
+
+describe('calculateWorstYearReturn', () => {
+  const historyOf = (points: [string, number, number?][]) =>
+    points.map(([date, unitNav, totalValue = 1000]) => makeState({ date, unitNav, totalValue }))
+
+  it('is the smallest gain when every year gained', () => {
+    const history = historyOf([
+      ['2020-01-01', 1],
+      ['2020-12-01', 1.2],
+      ['2021-12-01', 1.26],
+      ['2022-12-01', 1.512],
+    ])
+    expect(calculateWorstYearReturn(history)).toBeCloseTo(5, 10)
+  })
+
+  it('is the largest loss when a year lost', () => {
+    const history = historyOf([
+      ['2020-01-01', 1],
+      ['2020-12-01', 1.2],
+      ['2021-12-01', 0.9],
+    ])
+    expect(calculateWorstYearReturn(history)).toBeCloseTo(-25, 10)
+  })
+
+  it('ignores a starting year that has only its opening month', () => {
+    const history = historyOf([
+      ['2020-12-01', 1],
+      ['2021-12-01', 1.1],
+      ['2022-12-01', 1.21],
+    ])
+    expect(calculateWorstYearReturn(history)).toBeCloseTo(10, 10)
+  })
+
+  it('ignores years before the first deposit', () => {
+    const history = historyOf([
+      ['2019-12-01', 1, 0],
+      ['2020-06-01', 1, 0],
+      ['2021-01-01', 1],
+      ['2021-12-01', 1.3],
+    ])
+    expect(calculateWorstYearReturn(history)).toBeCloseTo(30, 10)
+  })
+
+  it('is -100 after a wipeout, even in an opening December', () => {
+    expect(
+      calculateWorstYearReturn(
+        historyOf([
+          ['2020-12-01', 0, 0],
+          ['2021-12-01', 0],
+        ]),
+      ),
+    ).toBe(-100)
+  })
+
+  it('is 0 without any elapsed month or money', () => {
+    expect(calculateWorstYearReturn([])).toBe(0)
+    expect(calculateWorstYearReturn(historyOf([['2020-12-01', 1]]))).toBe(0)
+    expect(
+      calculateWorstYearReturn(
+        historyOf([
+          ['2020-12-01', 1, 0],
+          ['2021-12-01', 1, 0],
+        ]),
+      ),
+    ).toBe(0)
   })
 })

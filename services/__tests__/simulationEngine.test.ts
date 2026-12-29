@@ -261,7 +261,64 @@ describe('simulationEngine - Comprehensive Matrix', () => {
     })
   })
 
+  describe('January withdrawal larger than the account, with yearly rebalancing', () => {
+    const row = (date: string): MarketDataRow => ({
+      date,
+      qqqClose: 500,
+      qqqLow: 500,
+      qldClose: 100,
+      qldLow: 100,
+    })
+    const runWith = (withdrawalAmount: number, qqqWeight = 100, qldWeight = 0) => {
+      const config: AssetConfig = {
+        ...createBaseConfig(),
+        initialCapital: 1000,
+        contributionAmount: 0,
+        withdrawalAmount,
+        withdrawalIntervalMonths: 12,
+        qqqWeight,
+        qldWeight,
+      }
+      const data = [row('2020-12-01'), row('2021-01-01')]
+      const result = runBacktest(data, strategyRebalance, config, 'Rebalance')
+      expect(auditSimulationResult(data, config, result)).toEqual([])
+      return result
+    }
+    const descriptions = (result: SimulationResult) =>
+      result.history[1].events?.map((event) => event.description)
+
+    it('sells only what is held and reports the real shortfall', () => {
+      const result = runWith(1500)
+      expect(result.bankruptcyReason).toBe('ASSETS_DEPLETED')
+      expect(descriptions(result)).toEqual([
+        'Recurring Withdrawal',
+        'Sell 2.00 QQQ @ 500.00',
+        '!!! BANKRUPTCY: Assets Depleted (short by 500.00) !!!',
+      ])
+    })
+
+    it('does not hide a tiny shortfall in negative shares', () => {
+      expect(runWith(1000.0004).isBankrupt).toBe(true)
+    })
+
+    it('stays solvent when the withdrawal takes exactly everything, or less', () => {
+      expect(runWith(1000).isBankrupt).toBe(false)
+      const partial = runWith(400, 50, 30).history[1]
+      expect(partial.shares.QQQ * 500).toBeCloseTo(300, 8)
+      expect(partial.shares.QLD * 100).toBeCloseTo(180, 8)
+      expect(partial.cashBalance).toBeCloseTo(120, 8)
+    })
+  })
+
   describe('Interest Modes', () => {
+    it('labels cash interest with the monthly rate it is paid at', () => {
+      const config = { ...createBaseConfig(), qqqWeight: 0, qldWeight: 0, cashYieldAnnual: 12 }
+      const result = runBacktest(generateMarketData(2), strategyNoRebalance, config, 'Cash')
+      const interest = result.history[1].events?.find((event) => event.type === 'INTEREST_INC')
+      expect(interest?.amount).toBeCloseTo(94.89, 2)
+      expect(interest?.description).toBe('Cash Interest (+0.95%)')
+    })
+
     it('MATURITY (Simple)', () => {
       const config = createBaseConfig()
       config.contributionAmount = 0

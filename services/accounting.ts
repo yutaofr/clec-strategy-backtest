@@ -4,6 +4,10 @@ export const ACCOUNTING_EPSILON = 1e-6
 export const INITIAL_UNIT_NAV = 1
 export const NAV_MIN_EQUITY = ACCOUNTING_EPSILON
 
+/** The monthly rate that compounds to `annualPercent` over a year. */
+export const toMonthlyRate = (annualPercent: number): number =>
+  Math.pow(1 + annualPercent / 100, 1 / 12) - 1
+
 export interface AllocationWeights {
   qqq: number
   qld: number

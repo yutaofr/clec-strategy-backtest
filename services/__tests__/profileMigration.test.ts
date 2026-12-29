@@ -55,6 +55,33 @@ describe('migrateProfiles', () => {
     expect(profile.config.contributionAmount).toBe(old)
   })
 
+  it('sets amounts and rates that cannot be negative to 0', () => {
+    const profile = profileOf({
+      initialCapital: -1000,
+      withdrawalAmount: -500,
+      cashYieldAnnual: -3,
+      annualExpenseAmount: -1,
+      cashCoverageYears: -1,
+    })
+    const { leverage } = profile.config
+    profile.config.leverage = {
+      ...leverage,
+      interestRate: -5,
+      withdrawValue: -2,
+      inflationRate: -1,
+    }
+    const [{ config }] = migrateProfiles([profile])
+    expect(config).toEqual({
+      ...profile.config,
+      initialCapital: 0,
+      withdrawalAmount: 0,
+      cashYieldAnnual: 0,
+      annualExpenseAmount: 0,
+      cashCoverageYears: 0,
+      leverage: { ...leverage, interestRate: 0, withdrawValue: 0, inflationRate: 0 },
+    })
+  })
+
   it('leaves contributions and converted profiles alone', () => {
     const current = [profileOf({ contributionAmount: 5000 }), profileOf({ withdrawalAmount: 2000 })]
     expect(migrateProfiles(current)).toBe(current)
@@ -82,6 +109,13 @@ describe('loadSavedProfiles', () => {
     expect(storage.items.get('app_profiles_before_1.7')).toBe(saved)
   })
 
+  it('never replaces an earlier copy', () => {
+    const storage = storageWith(JSON.stringify([profileOf({ initialCapital: -1 })]))
+    storage.items.set('app_profiles_before_1.7', 'first copy')
+    expect(loadSavedProfiles(storage)?.[0].config.initialCapital).toBe(0)
+    expect(storage.items.get('app_profiles_before_1.7')).toBe('first copy')
+  })
+
   it('does not write anything when there is nothing to convert', () => {
     const profiles = [profileOf({ contributionAmount: 5000 })]
     const storage = storageWith(JSON.stringify(profiles))
@@ -92,7 +126,8 @@ describe('loadSavedProfiles', () => {
   it('still loads the profiles when the copy cannot be stored', () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {})
     const storage = {
-      getItem: () => JSON.stringify([profileOf({ contributionAmount: -2000 })]),
+      getItem: (key: string) =>
+        key === 'app_profiles' ? JSON.stringify([profileOf({ contributionAmount: -2000 })]) : null,
       setItem: () => {
         throw new Error('full')
       },

@@ -22,6 +22,36 @@ test('withdrawals have their own amount and yearly ones happen in January', asyn
   })
 })
 
+test('amounts and rates cannot be negative, typed or imported', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('aside button:has(svg.lucide-pen)').first().click()
+  const readConfig = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('app_profiles') ?? '[]')[0].config)
+
+  await page.locator('#initial-capital-input').fill('-5000')
+  await page.locator('#cash-yield-input').fill('-3')
+  await expect.poll(readConfig).toMatchObject({ initialCapital: 0, cashYieldAnnual: 0 })
+
+  // Ordinary amounts, typed key by key, still work
+  await page.locator('#initial-capital-input').fill('')
+  await page.locator('#initial-capital-input').pressSequentially('250000')
+  await page.locator('#cash-yield-input').fill('')
+  await page.locator('#cash-yield-input').pressSequentially('1.5')
+  await expect.poll(readConfig).toMatchObject({ initialCapital: 250000, cashYieldAnnual: 1.5 })
+
+  const [profile] = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('app_profiles') ?? '[]'),
+  )
+  const imported = [{ ...profile, config: { ...profile.config, initialCapital: -1 } }]
+  await page.reload()
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'profiles.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(imported)),
+  })
+  await expect.poll(readConfig).toMatchObject({ initialCapital: 0, cashYieldAnnual: 1.5 })
+})
+
 test('converts a negative contribution, saved or imported, into a withdrawal', async ({ page }) => {
   await page.goto('/')
   const old = await page.evaluate(() => {
