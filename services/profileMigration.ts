@@ -21,10 +21,35 @@ const migrateConfig = (config: AssetConfig): AssetConfig => {
   }
 }
 
+/** Returns `values` itself when none of `keys` holds a negative number. */
+const withoutNegatives = <T extends object>(values: T, keys: (keyof T)[]): T => {
+  const negative = keys.filter((key) => Number(values[key]) < 0)
+  if (negative.length === 0) return values
+  return { ...values, ...Object.fromEntries(negative.map((key) => [key, 0])) }
+}
+
+/** The editor takes no negative amounts or rates, but a file or an older version may hold some. */
+const removeNegatives = (config: AssetConfig): AssetConfig => {
+  const cleaned = withoutNegatives(config, [
+    'initialCapital',
+    'withdrawalAmount',
+    'cashYieldAnnual',
+    'annualExpenseAmount',
+    'cashCoverageYears',
+  ])
+  if (!config.leverage) return cleaned
+  const leverage = withoutNegatives(config.leverage, [
+    'interestRate',
+    'withdrawValue',
+    'inflationRate',
+  ])
+  return leverage === config.leverage ? cleaned : { ...cleaned, leverage }
+}
+
 /** For profiles read from the browser or a file. Returns `profiles` itself if all are current. */
 export const migrateProfiles = (profiles: Profile[]): Profile[] => {
   const migrated = profiles.map((profile) => {
-    const config = profile.config && migrateConfig(profile.config)
+    const config = profile.config && removeNegatives(migrateConfig(profile.config))
     return config === profile.config ? profile : { ...profile, config }
   })
   return migrated.some((profile, index) => profile !== profiles[index]) ? migrated : profiles
@@ -42,7 +67,8 @@ export const loadSavedProfiles = (
   try {
     const profiles: Profile[] = JSON.parse(saved)
     const migrated = migrateProfiles(profiles)
-    if (migrated !== profiles) {
+    // The first copy is the oldest, so it is the one to keep
+    if (migrated !== profiles && storage.getItem(PROFILES_BACKUP_KEY) === null) {
       try {
         storage.setItem(PROFILES_BACKUP_KEY, saved)
       } catch (e) {

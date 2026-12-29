@@ -3,7 +3,7 @@ import { MARKET_DATA } from '../../constants'
 import { AssetConfig, LeverageConfig, StrategyType } from '../../types'
 import { findPlanLimit } from '../monteCarlo/limits'
 import { runMonteCarlo } from '../monteCarlo/runner'
-import { buildReturnFactors } from '../monteCarlo/sampler'
+import { FIELDS_PER_MONTH, buildReturnFactors, createRandom } from '../monteCarlo/sampler'
 import { MONTE_CARLO_RUIN_TARGETS, MonteCarloPlan } from '../monteCarlo/types'
 
 const factors = buildReturnFactors(MARKET_DATA)
@@ -97,6 +97,30 @@ describe('findPlanLimit', () => {
         expect(ruinWith(plan, withAmount(amount + limit.step))).toBeGreaterThan(target - 0.0011)
       })
     }
+  })
+
+  // On these prices some paths survive a larger withdrawal but not a smaller one, so the search has
+  // to step back, and the amounts it steps back to were never simulated on every path
+  it.each([
+    [821, 40],
+    [1118, 20],
+  ])('checks every path when it steps back (prices %i, %i paths)', (priceSeed, paths) => {
+    const random = createRandom(priceSeed, 99)
+    const wild = new Float64Array(24 * FIELDS_PER_MONTH)
+    for (let month = 0; month < 24; month++) {
+      const qqq = Math.exp((random() - 0.48) * 0.6)
+      const qld = Math.exp((random() - 0.48) * 1.6)
+      wild.set([qqq, qld, qqq, qld], month * FIELDS_PER_MONTH)
+    }
+    const plan = planOf({ qqqWeight: 20, qldWeight: 0, contributionAmount: 0 }, 'FLEXIBLE_2')
+    const request = { years: 5, paths, seed: 1 }
+    const limit = findPlanLimit(plan, request, wild)
+
+    MONTE_CARLO_RUIN_TARGETS.forEach((target, index) => {
+      const config = { ...plan.config, withdrawalAmount: limit?.amounts[index] }
+      const [summary] = runMonteCarlo({ ...request, plans: [{ ...plan, config }] }, wild)
+      expect(summary.ruinProbability).toBeLessThanOrEqual(target)
+    })
   })
 
   it('finds nothing to borrow when withdrawals alone break the target', () => {

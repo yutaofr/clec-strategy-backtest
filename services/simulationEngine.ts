@@ -17,6 +17,7 @@ import {
   getEffectiveLowPrices,
   getExternalStrategyFlow,
   getWithdrawal,
+  toMonthlyRate,
 } from './accounting'
 import {
   calculateCAGR,
@@ -24,7 +25,7 @@ import {
   calculateMaxDrawdown,
   calculateSharpeRatio,
   calculateMaxRecoveryTime,
-  calculateAnnualReturns,
+  calculateWorstYearReturn,
   calculateRealValue,
   calculateUlcerIndex,
   findFirstActiveNavIndex,
@@ -124,7 +125,7 @@ export const runBacktest = (
     events: [],
   }
 
-  const monthlyCashYieldRate = Math.pow(1 + config.cashYieldAnnual / 100, 1 / 12) - 1
+  const monthlyCashYieldRate = toMonthlyRate(config.cashYieldAnnual)
 
   // Debt settings with clamped pledge ratios [0, 1]
   const leverage = {
@@ -135,9 +136,7 @@ export const runBacktest = (
     ltvBasis: config.leverage?.ltvBasis ?? 'TOTAL_ASSETS',
   }
 
-  const monthlyLoanRate = leverage.enabled
-    ? Math.pow(1 + leverage.interestRate / 100, 1 / 12) - 1
-    : 0
+  const monthlyLoanRate = leverage.enabled ? toMonthlyRate(leverage.interestRate) : 0
 
   let isBankrupt = false
   let bankruptcyDate: string | null = null
@@ -176,7 +175,7 @@ export const runBacktest = (
           monthEvents.push({
             type: 'INTEREST_INC',
             amount: interestEarned,
-            description: `Cash Interest (+${(config.cashYieldAnnual / 12).toFixed(2)}%)`,
+            description: `Cash Interest (+${(monthlyCashYieldRate * 100).toFixed(2)}%)`,
           })
         }
       }
@@ -492,9 +491,7 @@ export const runBacktest = (
     irr,
     realFinalBalance: calculateRealValue(finalState.totalValue, inflationRate, years),
     maxRecoveryMonths: calculateMaxRecoveryTime(history),
-    worstYearReturn: isFirstMonthBankruptcy
-      ? -100
-      : Math.min(...calculateAnnualReturns(history).map((r) => r.return), 0),
+    worstYearReturn: isFirstMonthBankruptcy ? -100 : calculateWorstYearReturn(history),
     painIndex: isFirstMonthBankruptcy ? 100 : calculateUlcerIndex(history),
     calmarRatio,
     inflationRate,
