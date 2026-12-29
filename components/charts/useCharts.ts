@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useState } from 'react'
+import { reloadIfOutdated } from '../../services/newVersion'
 
 export type Charts = typeof import('./recharts')
 export type ChartsState = Charts | 'loading' | 'error'
@@ -10,7 +11,8 @@ let pending: Promise<Charts> | null = null
 export const loadCharts = (): Promise<Charts> => {
   pending ??= import('./recharts').then(
     (charts) => (loaded = charts),
-    (error) => {
+    async (error) => {
+      await reloadIfOutdated()
       pending = null
       throw error
     },

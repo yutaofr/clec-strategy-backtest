@@ -217,6 +217,10 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon 2x',
+    rel_1_8_3_refresh:
+      'When a new version is released, a page that was already open updates itself, and the simulation or PDF you asked for carries on.',
+    rel_1_8_3_opening: 'The home page no longer jumps when it opens.',
+    pdf_error: 'The PDF could not be created. Please try again.',
     rel_1_8_2_december:
       'A backtest that starts in December no longer trades by the year-end rules in its first month.',
     rel_1_8_2_worst_year:
@@ -704,6 +708,10 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon x2',
+    rel_1_8_3_refresh:
+      'À la sortie d’une nouvelle version, une page déjà ouverte se met à jour d’elle-même, puis reprend la simulation ou le PDF demandé.',
+    rel_1_8_3_opening: 'La page d’accueil ne saute plus à l’ouverture.',
+    pdf_error: 'Le PDF n’a pas pu être créé. Veuillez réessayer.',
     rel_1_8_2_december:
       'Un backtest qui commence en décembre n’applique plus les règles de fin d’année dès son premier mois.',
     rel_1_8_2_worst_year:
@@ -1190,6 +1198,9 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦两倍',
+    rel_1_8_3_refresh: '网站更新后，之前打开的页面会自动换成新版，并接着完成你要的模拟或 PDF。',
+    rel_1_8_3_opening: '打开首页时，画面不再跳动。',
+    pdf_error: 'PDF 没有生成成功，请再试一次。',
     rel_1_8_2_december: '从 12 月开始回测时，首月不再按年底规则止盈或补仓。',
     rel_1_8_2_worst_year: '每年都上涨时，“最差年份”显示涨幅最小的一年，不再显示 0%。',
     rel_1_8_2_sharpe: '夏普比率改用与回测一致的月度现金利率，数值会略微升高。',
@@ -1641,6 +1652,9 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦兩倍',
+    rel_1_8_3_refresh: '網站更新後，之前開啟的頁面會自動換成新版，並接著完成你要的模擬或 PDF。',
+    rel_1_8_3_opening: '開啟首頁時，畫面不再跳動。',
+    pdf_error: 'PDF 沒有產生成功，請再試一次。',
     rel_1_8_2_december: '從 12 月開始回測時，首月不再按年底規則停利或加碼。',
     rel_1_8_2_worst_year: '每年都上漲時，「最差年份」顯示漲幅最小的一年，不再顯示 0%。',
     rel_1_8_2_sharpe: '夏普比率改用與回測一致的月度現金利率，數值會略微升高。',

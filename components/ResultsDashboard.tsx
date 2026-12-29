@@ -28,6 +28,7 @@ import { MathModelModal } from './MathModelModal'
 import { MetricCard } from './MetricCard'
 import { ChartFrame } from './charts/ChartFrame'
 import { useCharts } from './charts/useCharts'
+import { reloadIfOutdated, takeResumeTask } from '../services/newVersion'
 import { ChartTooltip } from './ChartTooltip'
 import { PerformanceTable } from './PerformanceTable'
 import { RiskReturnCard } from './riskReturn/RiskReturnCard'
@@ -99,7 +100,7 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
   const [showMath, setShowMath] = useState(false)
   // The PDF captures the charts, so an early click waits for them
   const [reportState, setReportState] = useState<'idle' | 'waiting' | 'generating'>('idle')
-  const [showReportNote, setShowReportNote] = useState(false)
+  const [reportNote, setReportNote] = useState<'pdf_charts_error' | 'pdf_error' | null>(null)
   const isPreparingReport = reportState !== 'idle'
 
   // Portfolio Growth Chart: account equity ($) or Unit NAV (TWR)
@@ -295,6 +296,7 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
 
   const generateReport = async (): Promise<void> => {
     setReportState('generating')
+    setReportNote(null)
     trackEvent('pdf_export_started', {
       profileCount: results.length,
       hasLeveragedProfile: leveragedProfiles.length > 0,
@@ -306,13 +308,14 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
     } catch (err) {
       trackEvent('pdf_export_failed', { profileCount: results.length })
       console.error(err)
-    } finally {
-      setReportState('idle')
+      if (await reloadIfOutdated({ task: 'pdf', growthMode })) return
+      setReportNote('pdf_error')
     }
+    setReportState('idle')
   }
 
   const handleDownloadReport = (): void => {
-    if (charts === 'error') setShowReportNote(true)
+    if (charts === 'error') setReportNote('pdf_charts_error')
     else if (charts === 'loading') setReportState('waiting')
     else void generateReport()
   }
@@ -321,12 +324,19 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
     if (reportState !== 'waiting' || charts === 'loading') return
     if (charts === 'error') {
       setReportState('idle')
-      setShowReportNote(true)
+      setReportNote('pdf_charts_error')
     } else {
       void generateReport()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportState, charts])
+
+  useEffect(() => {
+    const resumed = takeResumeTask('pdf')
+    if (!resumed) return
+    setGrowthMode(resumed.growthMode)
+    setReportState('waiting')
+  }, [])
 
   if (!results || results.length === 0) return null
 
@@ -420,7 +430,7 @@ const ResultsDashboardView: React.FC<ResultsDashboardProps> = ({
             data-testid="pdf-note"
             className="text-xs text-slate-600 lg:text-right [&:not(:empty)]:mt-2"
           >
-            {showReportNote && t('pdf_charts_error')}
+            {reportNote && t(reportNote)}
           </p>
         </div>
       </div>

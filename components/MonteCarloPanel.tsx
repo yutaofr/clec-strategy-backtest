@@ -3,6 +3,7 @@ import { AlertTriangle, Play, X } from 'lucide-react'
 import { useTranslation } from '../services/i18n'
 import { trackEvent } from '../services/analytics'
 import { startMonteCarlo } from '../services/monteCarlo/client'
+import { reloadIfOutdated, takeResumeTask } from '../services/newVersion'
 import {
   MONTE_CARLO_DEFAULT_RUIN_TARGET,
   MONTE_CARLO_DEFAULT_YEARS,
@@ -37,10 +38,12 @@ const IDLE: RunState = { status: 'idle' }
 
 export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
   const { t } = useTranslation()
-  const [years, setYears] = useState<number>(MONTE_CARLO_DEFAULT_YEARS)
-  const [target, setTarget] = useState<number>(MONTE_CARLO_DEFAULT_RUIN_TARGET)
+  const [resumed] = useState(() => takeResumeTask('monte-carlo'))
+  const [years, setYears] = useState<number>(resumed?.years ?? MONTE_CARLO_DEFAULT_YEARS)
+  const [target, setTarget] = useState<number>(resumed?.target ?? MONTE_CARLO_DEFAULT_RUIN_TARGET)
   const [run, setRun] = useState<RunState>(IDLE)
   const cancelRef = useRef<() => void>(() => undefined)
+  const sectionRef = useRef<HTMLElement>(null)
 
   // A result only describes the settings it was computed with: any change drops it
   const settingsKey = useMemo(() => JSON.stringify([plans, years]), [plans, years])
@@ -85,13 +88,21 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
           setRun((current) =>
             current.status === 'done' ? { ...current, isPending: false } : current,
           ),
-        onError: (message) => {
+        onError: async (message) => {
           console.error('Monte Carlo simulation failed:', message)
-          setRun({ status: 'error' })
+          if (await reloadIfOutdated({ task: 'monte-carlo', years, target })) return
+          setRun((current) => (current.status === 'running' ? { status: 'error' } : current))
         },
       },
     )
   }
+
+  useEffect(() => {
+    if (!resumed) return
+    sectionRef.current?.scrollIntoView()
+    handleStart()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleCancel = (): void => {
     cancelRef.current()
@@ -100,6 +111,7 @@ export const MonteCarloPanel: React.FC<MonteCarloPanelProps> = ({ plans }) => {
 
   return (
     <section
+      ref={sectionRef}
       id="monte-carlo"
       aria-labelledby="monte-carlo-title"
       className="mt-7 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/85 shadow-card space-y-5"
