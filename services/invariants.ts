@@ -247,7 +247,8 @@ const computeExpectedTwrMetrics = (
     const variance = returns.reduce((sum, x) => sum + (x - mean) * (x - mean), 0) / returns.length
     const std = Math.sqrt(variance)
     if (std > SHARPE_MIN_STD) {
-      const sharpe = (mean * 12 - cashYieldAnnual / 100) / (std * Math.sqrt(12))
+      const monthlyCashYield = Math.pow(1 + cashYieldAnnual / 100, 1 / 12) - 1
+      const sharpe = (12 * (mean - monthlyCashYield)) / (std * Math.sqrt(12))
       sharpeRatio = Number.isFinite(sharpe) ? sharpe : 0
     }
   }
@@ -266,19 +267,24 @@ const computeExpectedTwrMetrics = (
     painIndex = Math.sqrt(sumSquares / (lastIndex - firstActive + 1))
   }
 
-  // Worst calendar year, measured from the previous month-end NAV
-  let worstYearReturn = 0
-  let yearStart = navs[0] === 0 ? INITIAL_NAV : navs[0]
-  for (let i = 0; i <= lastIndex; i++) {
-    const year = history[i].date.substring(0, 4)
-    if (i > 0 && history[i - 1].date.substring(0, 4) !== year) {
-      yearStart = navs[i - 1]
-    }
-    const isYearEnd = i === lastIndex || history[i + 1].date.substring(0, 4) !== year
-    if (isYearEnd && yearStart > 0) {
-      worstYearReturn = Math.min(worstYearReturn, ((navs[i] - yearStart) / yearStart) * 100)
+  // Worst calendar year of the funded period, measured from the previous month-end NAV.
+  // The opening month alone is not a year, unless it wiped the account out.
+  let worstYearReturn = Infinity
+  if (firstActive !== -1) {
+    let yearStart = navs[firstActive] === 0 ? INITIAL_NAV : navs[firstActive]
+    for (let i = firstActive; i <= lastIndex; i++) {
+      const year = history[i].date.substring(0, 4)
+      if (i > firstActive && history[i - 1].date.substring(0, 4) !== year) {
+        yearStart = navs[i - 1]
+      }
+      const isYearEnd = i === lastIndex || history[i + 1].date.substring(0, 4) !== year
+      const isOpeningOnly = i === firstActive && navs[i] > 0
+      if (isYearEnd && !isOpeningOnly && yearStart > 0) {
+        worstYearReturn = Math.min(worstYearReturn, ((navs[i] - yearStart) / yearStart) * 100)
+      }
     }
   }
+  if (worstYearReturn === Infinity) worstYearReturn = 0
 
   return {
     cagr,

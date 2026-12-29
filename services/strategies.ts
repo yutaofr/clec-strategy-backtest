@@ -152,8 +152,9 @@ export const strategyRebalance: StrategyFunction = (state, marketData, config, m
 
   const currentMonth = parseInt(marketData.date.substring(5, 7)) - 1
 
-  // Rebalance in January (Month 0) - but not the very first month of simulation
-  if (currentMonth === 0 && !isFirstMonth) {
+  // Rebalance in January (Month 0) - but not the very first month of simulation, and not when a
+  // withdrawal took more than there was: that would turn the shortfall into negative shares
+  if (currentMonth === 0 && !isFirstMonth && newState.totalValue > 0) {
     const totalVal = newState.totalValue
     const targetWeights = normalizeAllocationWeights(config.qqqWeight, config.qldWeight)
 
@@ -201,7 +202,7 @@ export const strategySmart: StrategyFunction = (state, marketData, config, month
     (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
   // 4. End of Year Check (December)
-  if (currentMonth === 11) {
+  if (currentMonth === 11 && !isFirstMonth) {
     const currentQLDVal = newState.shares.QLD * marketData.qldClose
     // Profit = EndingValue - (StartingValue + Costs)
     const profit = currentQLDVal - ((memory.startQLDVal || 0) + (memory.yearInflow || 0))
@@ -294,7 +295,7 @@ export const strategyFlexible1: StrategyFunction = (state, marketData, config, m
     (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
   // End of Year Logic
-  if (currentMonth === 11) {
+  if (currentMonth === 11 && !isFirstMonth) {
     const { isAdequate } = checkCashAdequacy(newState, config)
     const currentQLDVal = newState.shares.QLD * marketData.qldClose
     const profit = currentQLDVal - ((memory.startQLDVal || 0) + (memory.yearInflow || 0))
@@ -400,7 +401,7 @@ export const strategyFlexible2: StrategyFunction = (state, marketData, config, m
   memory.yearInflow =
     (memory.yearInflow || 0) + getQldInflow(state, newState, marketData, config, monthIndex)
 
-  if (currentMonth === 11) {
+  if (currentMonth === 11 && !isFirstMonth) {
     const { isAdequate } = checkCashAdequacy(newState, config)
     const currentQLDVal = newState.shares.QLD * marketData.qldClose
     const profit = currentQLDVal - ((memory.startQLDVal || 0) + (memory.yearInflow || 0))

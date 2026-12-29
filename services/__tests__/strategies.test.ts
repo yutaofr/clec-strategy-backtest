@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { strategyNoRebalance, strategyRebalance, strategySmart } from '../strategies'
+import {
+  getStrategyByType,
+  strategyNoRebalance,
+  strategyRebalance,
+  strategySmart,
+} from '../strategies'
 import { AssetConfig, MarketDataRow, PortfolioState } from '../../types'
 
 const mockConfig: AssetConfig = {
@@ -246,6 +251,34 @@ describe('Strategies', () => {
       expect(newState.shares.QLD).toBe(0)
       expect(newState.cashBalance).toBeCloseTo(4000) // 1000 + exact 3000 QLD sold
       expect(newState.totalValue).toBeCloseTo(9000)
+    })
+  })
+
+  describe('year-end rules when the backtest starts in December', () => {
+    const december: MarketDataRow = { ...mockMarketData, date: '2020-12-01' }
+
+    it.each([
+      ['SMART', 40, 30],
+      ['SMART', 60, 0],
+      ['FLEXIBLE_1', 40, 30],
+      ['FLEXIBLE_2', 40, 30],
+    ] as const)('%s keeps the %i/%i starting allocation', (strategyType, qqqWeight, qldWeight) => {
+      const config = { ...mockConfig, qqqWeight, qldWeight }
+      const state = getStrategyByType(strategyType)(mockState, december, config, 0)
+
+      expect(state.shares.QQQ * december.qqqClose).toBeCloseTo(qqqWeight * 100, 8)
+      expect(state.shares.QLD * december.qldClose).toBeCloseTo(qldWeight * 100, 8)
+      expect(state.cashBalance).toBeCloseTo((100 - qqqWeight - qldWeight) * 100, 8)
+      expect(state.strategyMemory.lastAction).toBeUndefined()
+    })
+
+    it('still buys the dip for a plan that starts without QLD in its first full December', () => {
+      const config = { ...mockConfig, qqqWeight: 60, qldWeight: 0, contributionAmount: 0 }
+      const first = strategySmart(mockState, { ...december, date: '2020-11-01' }, config, 0)
+      const second = strategySmart(first, december, config, 1)
+
+      expect(second.shares.QLD * december.qldClose).toBeCloseTo(200, 8)
+      expect(second.cashBalance).toBeCloseTo(3800, 8)
     })
   })
 

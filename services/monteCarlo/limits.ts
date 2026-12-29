@@ -103,7 +103,9 @@ export const findPlanLimit = (
     const compiled = compilePlan(strategyType, withAmount(toAmount(steps)))
     let ruined = 0
     for (let path = 0; path < paths; path++) {
-      const fails = steps >= ruinedAt[path] || (steps < survived[path] && isRuined(compiled, path))
+      // Only an amount that was itself simulated is known to survive
+      const fails =
+        steps >= ruinedAt[path] || (steps !== survived[path] && isRuined(compiled, path))
       if (fails && ++ruined > allowed) return false
     }
     return true

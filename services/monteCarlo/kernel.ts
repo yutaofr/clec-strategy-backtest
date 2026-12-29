@@ -6,6 +6,7 @@ import {
   NAV_MIN_EQUITY,
   clampPledgeRatio,
   normalizeAllocationWeights,
+  toMonthlyRate,
 } from '../accounting'
 import { FIELDS_PER_MONTH } from './sampler'
 
@@ -51,9 +52,6 @@ export const createOutcome = (): PathOutcome => ({
   invested: 0,
   withdrawn: 0,
 })
-
-const toMonthlyRate = (annualPercent: number): number =>
-  Math.pow(1 + annualPercent / 100, 1 / 12) - 1
 
 export const compilePlan = (strategyType: StrategyType, config: AssetConfig): CompiledPlan => {
   const { leverage } = config
@@ -210,9 +208,11 @@ export const runPath = (
     if (strategyType === 'REBALANCE') {
       if (calendarMonth === 0 && month > 0) {
         const total = qqq * qqqClose + qld * qldClose + cash
-        qqq = (total * initialWeights.qqq) / qqqClose
-        qld = (total * initialWeights.qld) / qldClose
-        cash = total * initialWeights.cash
+        if (total > 0) {
+          qqq = (total * initialWeights.qqq) / qqqClose
+          qld = (total * initialWeights.qld) / qldClose
+          cash = total * initialWeights.cash
+        }
       }
     } else if (harvests) {
       if (calendarMonth === DECEMBER) {
@@ -260,6 +260,7 @@ export const runPath = (
     if (bankruptcyReason === null) withdrawn += withdrawal
 
     // 3. Pledged borrowing at close, solvency at the month's low
+    let borrowed = 0
     if (leverage.enabled && bankruptcyReason === null) {
       const qqqValue = qqq * qqqClose
       const qldValue = qld * qldClose
@@ -274,7 +275,7 @@ export const runPath = (
               Math.pow(1 + (leverage.inflationRate || 0) / 100, Math.floor(month / 12))
         if (borrowAmount > 0) {
           debt += borrowAmount
-          withdrawn += borrowAmount
+          borrowed = borrowAmount
         }
       }
 
@@ -297,6 +298,9 @@ export const runPath = (
       maxDrawdown = 1
       break
     }
+
+    // Reached only when the loan did not break the LTV limit, so it was really paid out
+    withdrawn += borrowed
 
     // 4. Value at close and unit NAV
     const liability = debt + accrued

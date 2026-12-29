@@ -217,6 +217,15 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon 2x',
+    rel_1_8_2_december:
+      'A backtest that starts in December no longer trades by the year-end rules in its first month.',
+    rel_1_8_2_worst_year:
+      'When every year gained, the worst year now shows the smallest gain instead of 0%.',
+    rel_1_8_2_sharpe:
+      'The Sharpe Ratio now uses the same monthly cash rate as the backtest, so it rises slightly.',
+    rel_1_8_2_monte_carlo:
+      'Monte Carlo no longer counts a loan that triggers liquidation as money received, so the chance of loss may rise slightly.',
+    rel_1_8_2_inputs: 'Amounts and rates can no longer be negative.',
     rel_1_8_1_retry:
       'The drawdown page loads its prices sooner, and tries again by itself when the connection is unstable.',
     rel_1_8_0_page:
@@ -695,6 +704,15 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon x2',
+    rel_1_8_2_december:
+      'Un backtest qui commence en décembre n’applique plus les règles de fin d’année dès son premier mois.',
+    rel_1_8_2_worst_year:
+      'Quand toutes les années sont en hausse, la pire année affiche désormais la plus faible hausse au lieu de 0 %.',
+    rel_1_8_2_sharpe:
+      'Le ratio de Sharpe utilise désormais le même taux mensuel du cash que le backtest ; il augmente donc légèrement.',
+    rel_1_8_2_monte_carlo:
+      'Monte Carlo ne compte plus comme argent reçu un emprunt qui déclenche la liquidation ; le risque de perte peut donc légèrement augmenter.',
+    rel_1_8_2_inputs: 'Les montants et les taux ne peuvent plus être négatifs.',
     rel_1_8_1_retry:
       'La page des paliers de baisse charge ses prix plus tôt et réessaie d’elle-même quand la connexion est instable.',
     rel_1_8_0_page:
@@ -1172,6 +1190,12 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦两倍',
+    rel_1_8_2_december: '从 12 月开始回测时，首月不再按年底规则止盈或补仓。',
+    rel_1_8_2_worst_year: '每年都上涨时，“最差年份”显示涨幅最小的一年，不再显示 0%。',
+    rel_1_8_2_sharpe: '夏普比率改用与回测一致的月度现金利率，数值会略微升高。',
+    rel_1_8_2_monte_carlo:
+      '蒙特卡洛模拟中，导致爆仓的那笔借款不再算作已拿到的钱，亏损概率可能略微升高。',
+    rel_1_8_2_inputs: '金额和利率不能再填负数。',
     rel_1_8_1_retry: '回撤阶梯参考页面更早开始加载参考价，网络不稳定时会自动重试。',
     rel_1_8_0_page:
       '新增“纳指100回撤阶梯参考”页面：显示纳指 100 的 36 个月最高点和当前回撤，以及从 5% 到 35%、每 5% 一档，QQQ、QLD、12 只 A股QDII 和 3 只台股 ETF的参考价。',
@@ -1617,6 +1641,12 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦兩倍',
+    rel_1_8_2_december: '從 12 月開始回測時，首月不再按年底規則停利或加碼。',
+    rel_1_8_2_worst_year: '每年都上漲時，「最差年份」顯示漲幅最小的一年，不再顯示 0%。',
+    rel_1_8_2_sharpe: '夏普比率改用與回測一致的月度現金利率，數值會略微升高。',
+    rel_1_8_2_monte_carlo:
+      '蒙地卡羅模擬中，導致斷頭的那筆借款不再算作已拿到的錢，虧損機率可能略微升高。',
+    rel_1_8_2_inputs: '金額和利率不能再填負數。',
     rel_1_8_1_retry: '回撤階梯參考頁面更早開始載入參考價，網路不穩定時會自動重試。',
     rel_1_8_0_page:
       '新增「那斯達克100回撤階梯參考」頁面：顯示那斯達克 100 的 36 個月最高點和目前回撤，以及從 5% 到 35%、每 5% 一檔，QQQ、QLD、12 檔 A股QDII 和 3 檔台股 ETF的參考價。',

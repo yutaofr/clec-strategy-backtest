@@ -1,5 +1,5 @@
 import { PortfolioState } from '../types'
-import { INITIAL_UNIT_NAV, NAV_MIN_EQUITY } from './accounting'
+import { INITIAL_UNIT_NAV, NAV_MIN_EQUITY, toMonthlyRate } from './accounting'
 
 export type MetricBasis = 'unitNav' | 'totalValue'
 
@@ -224,11 +224,9 @@ export const calculateSharpeRatio = (
 
   if (!Number.isFinite(stdDevMonthly) || stdDevMonthly <= SHARPE_MIN_STD_DEV) return 0
 
-  // Annualize
+  // Monthly excess return over the rate cash really earns, then annualize
   const rf = Number.isFinite(annualRiskFreeRate) ? annualRiskFreeRate : 0
-  const annualizedReturn = avgMonthlyReturn * 12
-  const annualizedVol = stdDevMonthly * Math.sqrt(12)
-  const sharpe = (annualizedReturn - rf / 100) / annualizedVol
+  const sharpe = ((avgMonthlyReturn - toMonthlyRate(rf)) / stdDevMonthly) * Math.sqrt(12)
 
   return Number.isFinite(sharpe) ? sharpe : 0
 }
@@ -476,6 +474,24 @@ export const calculateAnnualReturns = (
       return: Number.isFinite(ret) ? ret : 0,
     }
   })
+}
+
+/**
+ * Smallest calendar-year return (%) on unitNav, positive when every year gained.
+ * Covers the funded period only. A first year with nothing but the opening month has no return,
+ * unless that month already wiped the account out. 0 when no year has a return.
+ */
+export const calculateWorstYearReturn = (history: PortfolioState[]): number => {
+  const firstActive = findFirstActiveNavIndex(history)
+  if (firstActive === -1) return 0
+
+  const funded = history.slice(firstActive)
+  const returns = calculateAnnualReturns(funded).map((year) => year.return)
+  const hasOnlyOpeningMonth =
+    funded[1]?.date.substring(0, 4) !== funded[0].date.substring(0, 4) && funded[0].unitNav > 0
+  if (hasOnlyOpeningMonth) returns.shift()
+
+  return returns.length > 0 ? Math.min(...returns) : 0
 }
 
 /**
