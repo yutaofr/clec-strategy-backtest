@@ -170,6 +170,11 @@ const MainApp = () => {
     [backtestWindow],
   )
 
+  // The first results follow within a moment, so the page waits for them without a message
+  const [isOpening, setIsOpening] = useState(
+    () => profiles.length > 0 && selectedMarketData.length > 0,
+  )
+
   const monteCarloPlans = useMemo(
     () =>
       showBenchmarks && profiles.length > 0
@@ -277,7 +282,7 @@ const MainApp = () => {
         endMonth: backtestWindow.endMonth,
       })
 
-      setIsCalculating(true)
+      setIsCalculating(source === 'manual')
 
       // A manual run shows its progress overlay first; the opening run has nothing to wait for
       const delay = source === 'manual' ? 100 : 0
@@ -307,6 +312,7 @@ const MainApp = () => {
 
         setResults(newResults)
         setIsCalculated(true)
+        setIsOpening(false)
         setIsCalculating(false)
 
         if (window.innerWidth < 1024) {
@@ -324,7 +330,7 @@ const MainApp = () => {
   )
 
   useEffect(() => {
-    handleRunSimulation('initial')
+    if (isOpening) handleRunSimulation('initial')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -506,6 +512,8 @@ const MainApp = () => {
               />
               <MonteCarloPanel plans={monteCarloPlans} />
             </div>
+          ) : isOpening ? (
+            <div aria-busy="true" />
           ) : (
             <div className="max-w-lg mx-auto my-16 sm:my-24 bg-white rounded-2xl border border-slate-200/85 shadow-card p-8 text-center animate-surface-in">
               <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto mb-4">
