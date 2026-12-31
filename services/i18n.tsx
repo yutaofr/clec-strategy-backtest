@@ -217,6 +217,8 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon 2x',
+    rel_1_8_4_ladder:
+      'The “Nasdaq-100 drawdown levels” page no longer shifts sideways when it opens on a computer.',
     rel_1_8_3_refresh:
       'When a new version is released, a page that was already open updates itself, and the simulation or PDF you asked for carries on.',
     rel_1_8_3_opening: 'The home page no longer jumps when it opens.',
@@ -708,6 +710,8 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: 'Fubon',
     fund_009800: 'CTBC',
     fund_00670L: 'Fubon x2',
+    rel_1_8_4_ladder:
+      'La page « Paliers de baisse Nasdaq-100 » ne se décale plus à l’ouverture sur ordinateur.',
     rel_1_8_3_refresh:
       'À la sortie d’une nouvelle version, une page déjà ouverte se met à jour d’elle-même, puis reprend la simulation ou le PDF demandé.',
     rel_1_8_3_opening: 'La page d’accueil ne saute plus à l’ouverture.',
@@ -1198,6 +1202,7 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦两倍',
+    rel_1_8_4_ladder: '在电脑上打开“纳指100回撤阶梯参考”时，画面不再左右晃动。',
     rel_1_8_3_refresh: '网站更新后，之前打开的页面会自动换成新版，并接着完成你要的模拟或 PDF。',
     rel_1_8_3_opening: '打开首页时，画面不再跳动。',
     pdf_error: 'PDF 没有生成成功，请再试一次。',
@@ -1652,6 +1657,7 @@ export const dictionaries: Record<Language, Translations> = {
     fund_00662: '富邦',
     fund_009800: '中信',
     fund_00670L: '富邦兩倍',
+    rel_1_8_4_ladder: '在電腦上開啟「那斯達克100回撤階梯參考」時，畫面不再左右晃動。',
     rel_1_8_3_refresh: '網站更新後，之前開啟的頁面會自動換成新版，並接著完成你要的模擬或 PDF。',
     rel_1_8_3_opening: '開啟首頁時，畫面不再跳動。',
     pdf_error: 'PDF 沒有產生成功，請再試一次。',
