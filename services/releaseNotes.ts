@@ -7,6 +7,11 @@ export interface Release {
 /** Newest first. The first entry must match the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: '1.8.5',
+    date: '2027-01-01',
+    changes: ['rel_1_8_5_data'],
+  },
+  {
     version: '1.8.4',
     date: '2026-12-31',
     changes: ['rel_1_8_4_ladder'],
